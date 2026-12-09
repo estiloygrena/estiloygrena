@@ -1,0 +1,14 @@
+node_modules/
+.next/
+.next-demo/
+.estilo-demo/
+.env*
+!.env.example
+.env.test.local
+coverage/
+test-results/
+test-results-demo/
+playwright-report/
+src/generated/
+*.tsbuildinfo
+.vercel/

@@ -1,0 +1,416 @@
+generator client {
+  provider = "prisma-client"
+  output = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum AppointmentStatus {
+  HELD
+  CONFIRMED
+  COMPLETED
+  CANCELLED
+  EXPIRED
+  NO_SHOW
+}
+
+enum BookingSource {
+  PUBLIC
+  ADMIN
+  WALK_IN
+}
+
+enum PaymentPolicy {
+  IN_SHOP
+  FULL
+  FIXED
+  PERCENT
+}
+
+enum PaymentStatus {
+  UNPAID
+  PENDING
+  PARTIALLY_PAID
+  PAID
+  FAILED
+  PARTIALLY_REFUNDED
+  REFUNDED
+  CHARGEBACK
+}
+
+enum TransactionStatus {
+  PENDING
+  CAPTURED
+  FAILED
+  CHARGEBACK
+}
+
+enum PaymentProvider {
+  MERCADO_PAGO
+  CASH
+  DEMO
+}
+
+enum BlockKind {
+  BREAK
+  HOLIDAY
+  VACATION
+  DAY_OFF
+  MANUAL
+}
+
+model BusinessSettings {
+  id                   Int     @id @default(1)
+  name                 String
+  description          String
+  address              String
+  phone                String
+  instagram            String
+  tiktok               String
+  mapEmbed             String
+  directions           String
+  logoId               String?
+  logo                 MediaAsset? @relation(fields: [logoId], references: [id], onDelete: SetNull)
+  bookingEnabled       Boolean @default(false)
+  allowInShop          Boolean @default(false)
+  onlineEnabled        Boolean @default(false)
+  defaultPolicy        PaymentPolicy @default(IN_SHOP)
+  depositCents         Int @default(0)
+  depositPercent       Int @default(0)
+  bookingHorizon       Int @default(30)
+  startIntervalMinutes Int @default(60)
+  preparationMinutes  Int @default(0)
+  cleanupMinutes      Int @default(0)
+  minimumNoticeMinutes Int @default(120)
+  holdMinutes          Int @default(15)
+  cancellationMinutes  Int @default(1440)
+  rescheduleMinutes    Int @default(1440)
+  allowReschedule      Boolean @default(true)
+  paidCancellation     String @default("Los pagos en línea se revisan con la barbería para determinar si corresponde un reembolso.")
+  privacy              String
+  terms                String
+  updatedAt            DateTime @updatedAt @db.Timestamptz(3)
+}
+
+model Service {
+  id               String @id @default(uuid())
+  name             String
+  slug             String @unique @default(uuid())
+  description      String @default("")
+  details          String @default("")
+  preparation      String @default("")
+  featured         Boolean @default(false)
+  priceCents       Int?
+  durationMinutes  Int @default(60)
+  policy           PaymentPolicy?
+  depositCents     Int?
+  depositPercent   Int?
+  allowShopAlternative Boolean @default(false)
+  consultationOnly Boolean @default(false)
+  active           Boolean @default(false)
+  position         Int @default(0)
+  imageId          String?
+  image            MediaAsset? @relation(fields: [imageId], references: [id], onDelete: SetNull)
+  coverGalleryId   String?
+  coverGallery     GalleryImage? @relation("ServiceCover", fields: [coverGalleryId], references: [id], onDelete: SetNull)
+  gallery          ServiceMedia[]
+  haircuts         HaircutStyleService[]
+  barbers          BarberService[]
+  appointments     Appointment[]
+  createdAt        DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt        DateTime @updatedAt @db.Timestamptz(3)
+  @@index([active, position])
+}
+
+model HaircutStyle {
+  id          String @id @default(uuid())
+  name        String
+  slug        String @unique
+  description String @default("")
+  details     String @default("")
+  featured    Boolean @default(false)
+  active      Boolean @default(false)
+  position    Int @default(0)
+  coverId     String?
+  cover       GalleryImage? @relation("HaircutCover", fields: [coverId], references: [id], onDelete: SetNull)
+  gallery     HaircutStyleMedia[]
+  services    HaircutStyleService[]
+  related     HaircutRelation[] @relation("HaircutRelatedFrom")
+  relatedBy   HaircutRelation[] @relation("HaircutRelatedTo")
+  createdAt   DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime @updatedAt @db.Timestamptz(3)
+  @@index([active, position])
+}
+
+model HaircutRelation {
+  haircutId String
+  relatedId String
+  haircut HaircutStyle @relation("HaircutRelatedFrom", fields: [haircutId], references: [id], onDelete: Cascade)
+  related HaircutStyle @relation("HaircutRelatedTo", fields: [relatedId], references: [id], onDelete: Cascade)
+  @@id([haircutId, relatedId])
+  @@index([relatedId])
+}
+
+model HaircutStyleService {
+  haircutId String
+  serviceId String
+  haircut   HaircutStyle @relation(fields: [haircutId], references: [id], onDelete: Cascade)
+  service   Service @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+  @@id([haircutId, serviceId])
+  @@index([serviceId])
+}
+
+model HaircutStyleMedia {
+  haircutId String
+  imageId   String
+  position  Int @default(0)
+  haircut   HaircutStyle @relation(fields: [haircutId], references: [id], onDelete: Cascade)
+  image     GalleryImage @relation(fields: [imageId], references: [id], onDelete: Cascade)
+  @@id([haircutId, imageId])
+  @@index([imageId])
+}
+
+model ServiceMedia {
+  serviceId String
+  imageId   String
+  position  Int @default(0)
+  service   Service @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+  image     GalleryImage @relation(fields: [imageId], references: [id], onDelete: Cascade)
+  @@id([serviceId, imageId])
+  @@index([imageId])
+}
+
+model Barber {
+  id           String @id @default(uuid())
+  name         String
+  description  String @default("")
+  active       Boolean @default(false)
+  inheritBusinessHours Boolean @default(false)
+  coverGalleryId String?
+  coverGallery GalleryImage? @relation(fields: [coverGalleryId], references: [id], onDelete: SetNull)
+  imageId      String?
+  image        MediaAsset? @relation(fields: [imageId], references: [id], onDelete: SetNull)
+  services     BarberService[]
+  hours        BarberWorkingHours[]
+  blocks       BlockedPeriod[]
+  appointments Appointment[]
+  exceptions   ScheduleException[]
+  createdAt    DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt    DateTime @updatedAt @db.Timestamptz(3)
+}
+
+model BarberService {
+  barberId  String
+  serviceId String
+  barber    Barber @relation(fields: [barberId], references: [id], onDelete: Cascade)
+  service   Service @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+  @@id([barberId, serviceId])
+  @@index([serviceId])
+}
+
+model BusinessHours {
+  id          String @id @default(uuid())
+  weekday     Int
+  startMinute Int
+  endMinute   Int
+  @@unique([weekday, startMinute, endMinute])
+}
+
+model BarberWorkingHours {
+  id          String @id @default(uuid())
+  barberId    String
+  barber      Barber @relation(fields: [barberId], references: [id], onDelete: Cascade)
+  weekday     Int
+  startMinute Int
+  endMinute   Int
+  @@unique([barberId, weekday, startMinute, endMinute])
+}
+
+model ScheduleException {
+  id          String @id @default(uuid())
+  scope       String
+  barberId    String?
+  barber      Barber? @relation(fields: [barberId], references: [id], onDelete: Cascade)
+  date        String
+  intervals   Json
+  label       String @default("")
+  createdAt   DateTime @default(now()) @db.Timestamptz(3)
+  @@unique([scope, date])
+  @@index([date])
+}
+
+model BlockedPeriod {
+  id          String @id @default(uuid())
+  barberId    String?
+  barber      Barber? @relation(fields: [barberId], references: [id], onDelete: Cascade)
+  kind        BlockKind
+  startsAt    DateTime @db.Timestamptz(3)
+  endsAt      DateTime @db.Timestamptz(3)
+  label       String @default("")
+  createdAt   DateTime @default(now()) @db.Timestamptz(3)
+  @@index([startsAt, endsAt])
+  @@index([barberId, startsAt])
+}
+
+model Appointment {
+  id                  String @id @default(uuid())
+  reference           String @unique
+  tokenHash           String @unique
+  idempotencyHash     String @unique
+  requestHash         String
+  serviceId           String
+  service             Service @relation(fields: [serviceId], references: [id])
+  barberId            String
+  barber              Barber @relation(fields: [barberId], references: [id])
+  source              BookingSource
+  status              AppointmentStatus
+  paymentStatus       PaymentStatus @default(UNPAID)
+  startsAt            DateTime @db.Timestamptz(3)
+  endsAt              DateTime @db.Timestamptz(3)
+  expiresAt           DateTime? @db.Timestamptz(3)
+  serviceName         String
+  durationMinutes     Int
+  preparationMinutes  Int @default(0)
+  cleanupMinutes      Int @default(0)
+  priceCents          Int
+  requiredCents       Int
+  customerName        String
+  phone               String
+  email               String?
+  notes               String?
+  internalNotes       String @default("")
+  causedAttention     Boolean @default(false)
+  cancelledAt         DateTime? @db.Timestamptz(3)
+  cancellationReason  String?
+  calendarSequence    Int @default(0)
+  termsAcceptedAt     DateTime? @db.Timestamptz(3)
+  attempt             PaymentAttempt?
+  transactions        PaymentTransaction[]
+  createdAt           DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt           DateTime @updatedAt @db.Timestamptz(3)
+  @@index([barberId, startsAt, endsAt])
+  @@index([startsAt, status])
+  @@index([status, expiresAt])
+  @@index([paymentStatus, startsAt])
+  @@index([phone])
+}
+
+model PaymentAttempt {
+  id             String @id @default(uuid())
+  appointmentId  String @unique
+  appointment    Appointment @relation(fields: [appointmentId], references: [id])
+  amountCents    Int
+  preferenceId   String? @unique
+  checkoutUrl    String?
+  leaseUntil     DateTime? @db.Timestamptz(3)
+  leaseOwner     String?
+  reconciledAt   DateTime? @db.Timestamptz(3)
+  createdAt      DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime @updatedAt @db.Timestamptz(3)
+}
+
+model PaymentTransaction {
+  id                 String @id @default(uuid())
+  appointmentId      String
+  appointment        Appointment @relation(fields: [appointmentId], references: [id])
+  provider           PaymentProvider
+  providerId         String @unique
+  status             TransactionStatus
+  amountCents        Int
+  refundedCents      Int @default(0)
+  occurredAt         DateTime @default(now()) @db.Timestamptz(3)
+  providerUpdatedAt  DateTime? @db.Timestamptz(3)
+  refunds            PaymentRefund[]
+  updatedAt          DateTime @updatedAt @db.Timestamptz(3)
+  @@index([appointmentId, occurredAt])
+  @@index([occurredAt, status])
+}
+
+model PaymentRefund {
+  id                 String @id @default(uuid())
+  transactionId      String
+  transaction        PaymentTransaction @relation(fields: [transactionId], references: [id])
+  amountCents        Int
+  baselineCents      Int?
+  providerId         String? @unique
+  completedAt        DateTime? @db.Timestamptz(3)
+  createdAt          DateTime @default(now()) @db.Timestamptz(3)
+  @@index([transactionId])
+  @@index([completedAt])
+}
+
+model WebhookEvent {
+  id         String @id
+  providerId String
+  outcome    String
+  createdAt  DateTime @default(now()) @db.Timestamptz(3)
+  @@index([createdAt])
+}
+
+model MediaAsset {
+  id        String @id @default(uuid())
+  objectKey String @unique
+  url       String
+  width     Int
+  height    Int
+  ready     Boolean @default(false)
+  gallery   GalleryImage[]
+  services  Service[]
+  barbers   Barber[]
+  logos     BusinessSettings[]
+  demo      DemoMedia?
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+}
+
+model DemoMedia {
+  assetId String @id
+  asset   MediaAsset @relation(fields: [assetId], references: [id], onDelete: Cascade)
+  data    Bytes @db.ByteA
+}
+
+model GalleryImage {
+  id         String @id @default(uuid())
+  assetId    String?
+  asset      MediaAsset? @relation(fields: [assetId], references: [id], onDelete: Restrict)
+  localPath  String? @unique
+  alt        String
+  caption    String @default("")
+  featured   Boolean @default(false)
+  focalX     Int @default(50)
+  focalY     Int @default(42)
+  position   Int @default(0)
+  active     Boolean @default(true)
+  portfolio  Boolean @default(true)
+  collage    Boolean @default(false)
+  haircutCovers HaircutStyle[] @relation("HaircutCover")
+  serviceCovers Service[] @relation("ServiceCover")
+  barberCovers Barber[]
+  haircutMedia HaircutStyleMedia[]
+  serviceMedia ServiceMedia[]
+  updatedAt  DateTime @updatedAt @db.Timestamptz(3)
+  @@index([active, position])
+}
+
+model AdminAuditLog {
+  id        String @id @default(uuid())
+  action    String
+  targetId  String?
+  actor     String
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  @@index([createdAt])
+}
+
+model RateLimit {
+  key       String @id
+  count     Int @default(1)
+  expiresAt DateTime @db.Timestamptz(3)
+  @@index([expiresAt])
+}
+
+model AdminSession {
+  tokenHash String   @id
+  expiresAt DateTime @db.Timestamptz(3)
+  @@index([expiresAt])
+}
