@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { db, serialized, type Db } from './db';
 import { paymentAvailable, securitySecret } from './config';
-import { settings } from './settings';
+import { operationalSettings, settings } from './settings';
 import { bookingToken, reference, sha256, validToken } from './security';
 import { assignSlot, dayInput, expireHolds, hourInput } from './schedule';
 import { canMove, customerWindow, ledger, paymentAmount, transitions } from './rules';
@@ -44,7 +44,7 @@ export async function reserve(input: BookingInput, source: 'PUBLIC' | 'ADMIN' | 
       if (prior.requestHash !== requestHash || prior.tokenHash !== sha256(token)) throw new Problem('Inicia una nueva solicitud para hacer cambios.', 409);
       return { appointment: prior, token };
     }
-    const config = await settings(tx);
+    const config = await operationalSettings(tx);
     if (source === 'PUBLIC' && !config.bookingEnabled) throw new Problem('Las reservaciones en línea están cerradas por ahora.', 409);
     if (source === 'PUBLIC' && !input.termsAccepted) throw new Problem('Acepta los términos para reservar.');
     const service = await tx.service.findUnique({ where: { id: input.serviceId } });

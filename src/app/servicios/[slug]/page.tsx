@@ -6,7 +6,7 @@ import { serviceCover } from '@/lib/catalog';
 import { ServiceDetail } from '@/components/catalog-content';
 import { SitePage } from '@/components/site-page';
 import { Availability } from '@/components/availability';
-import { bookingOptions } from '@/lib/public-booking';
+import { publicBooking } from '@/lib/public-booking';
 
 type Props = { params: Promise<{ slug: string }> };
 
@@ -26,9 +26,9 @@ export default async function Service({ params }: Props) {
   const service = services.find(item => item.slug === slug);
   if (!service) notFound();
   const styles = haircuts.filter(style => service.haircuts.some(link => link.haircutId === style.id));
-  const canBook = bookingOptions([service], settings).length > 0;
+  const canBook = (await publicBooking()).options.some(option => option.id === service.id);
   return <SitePage><ServiceDetail service={service} styles={styles} phone={settings.phone} canBook={canBook}/>
-    {canBook && <section className="site-width catalog-availability"><h2>Disponibilidad</h2><Availability catalog={catalog} serviceId={service.id}/></section>}
+    {canBook && <section className="site-width catalog-availability"><h2>Disponibilidad</h2><Availability serviceId={service.id}/></section>}
     {services.length > 1 && <div className="site-width catalog-related"><Link className="text-link" href="/servicios">Consultar otros servicios</Link></div>}
   </SitePage>;
 }

@@ -19,24 +19,32 @@ import { slugFromName, validSlug } from '@/lib/catalog-slug';
 import type { Prisma } from '@/generated/prisma/client';
 import { demoMode } from '@/lib/demo-config';
 import { appointmentUrl } from '@/lib/app-url';
+import { reportOperation } from '@/lib/operations';
 
 export type AdminState = { error?: string; message?: string; warning?: string; href?: string; customerHref?: string;
   affected?: { id: string; reference: string }[] };
 
 export async function login(_state: AdminState, data: FormData): Promise<AdminState> {
+  let operation = 'auth.origin';
   try {
     await requireOrigin();
+    operation = 'auth.configuration';
     const config = authConfig();
+    operation = 'auth.rate_limit';
     await limit('login', 8, 900);
     const name = short(data, 'username', 100);
     const password = z.string().min(1).max(128).parse(data.get('password'));
-    if (!fixedCompare(config.key, adminCredentialKey(config.secret, name, password))) return { error: 'Usuario o contraseña incorrectos.' };
+    if (!fixedCompare(config.key, adminCredentialKey(config.secret, name, password))) {
+      console.warn('auth.credentials_rejected');
+      return { error: 'Usuario o contraseña incorrectos.' };
+    }
+    operation = 'auth.session_write';
     await startSession();
   } catch (error) {
-    if (error instanceof Problem || error instanceof z.ZodError) {
-      return { error: error instanceof Problem && error.status === 429 ? error.message : 'Usuario o contraseña incorrectos.' };
-    }
-    console.error('Admin sign-in unavailable');
+    if (error instanceof Problem && error.status === 429) return { error: error.message };
+    if (error instanceof z.ZodError || (error instanceof Problem && error.status === 400)) return { error: 'Usuario o contraseña incorrectos.' };
+    if (error instanceof Problem && error.status === 403) console.warn('auth.origin_rejected');
+    else reportOperation(operation, error);
     return { error: 'El acceso no está disponible en este momento. Intenta de nuevo más tarde.' };
   }
   redirect('/admin');

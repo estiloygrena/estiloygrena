@@ -11,7 +11,7 @@ export default async function CalendarPage() {
   return <SitePage>
     <PageHeading title="Disponibilidad" description="Elige un servicio para consultar los horarios libres."/>
     <div className="site-width calendar-page">
-      <Availability catalog={catalog}/>
+      <Availability/>
       {catalog.hours.length > 0 && <section className="calendar-hours"><h2>Horario de la barbería</h2><BusinessHours hours={catalog.hours}/></section>}
     </div>
   </SitePage>;

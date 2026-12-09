@@ -77,7 +77,7 @@ export default async function Home() {
       <Collage items={collage} compact/>
       <div className="site-width"><div className="availability-sheet">
         <div className="section-heading"><h2>Disponibilidad</h2><Link className="text-link" href="/calendario">Ver calendario completo</Link></div>
-        <Availability catalog={catalog}/>
+        <Availability/>
       </div></div>
     </section>
 

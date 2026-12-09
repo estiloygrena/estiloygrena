@@ -1,10 +1,13 @@
+import { z } from 'zod';
 import { cookies } from 'next/headers';
 import { limit, recentCookie, recentOptions, requireOrigin } from '@/lib/auth';
 import { bookingInput, reserve } from '@/lib/bookings';
 import { checkout } from '@/lib/payments';
-import { errorResponse } from '@/lib/problem';
+import { errorResponse, Problem } from '@/lib/problem';
 import { bookingBody } from '@/lib/request-body';
 import { appOrigin, appointmentUrl } from '@/lib/app-url';
+import { bookingNotice } from '@/lib/public-booking';
+import { reportOperation } from '@/lib/operations';
 
 export async function POST(req: Request) {
   try {
@@ -22,5 +25,9 @@ export async function POST(req: Request) {
       } catch { /* The private page lets the customer retry the same hold. */ }
     }
     return Response.json({ manage: appointmentUrl(token), checkout: url }, { headers: { 'Cache-Control': 'no-store' } });
-  } catch (error) { return errorResponse(error); }
+  } catch (error) {
+    if (error instanceof Problem || error instanceof z.ZodError) return errorResponse(error);
+    reportOperation('booking.reserve', error);
+    return errorResponse(new Problem(bookingNotice.unavailable, 503));
+  }
 }

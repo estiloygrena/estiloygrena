@@ -29,7 +29,7 @@ npm run db:generate
 npm run dev
 ```
 
-Open `http://localhost:3000`. Without a database the public site uses verified business details and local photographs, and shows that online reservations are closed. For an interactive test with sample data, use the complete local preview above.
+Open `http://localhost:3000`. Without a database the public site uses the verified business details and local photographs. The calendar shows that availability cannot be retrieved. For an interactive test with sample data, use the complete local preview above.
 
 For normal development, use the existing `.env` or create one from `.env.example`. Set the connection strings and administrator credentials. For a local PostgreSQL database, use the same connection string for both database variables or leave the direct variable empty. For Neon, use the pooled runtime connection string and the matching direct migration connection string.
 
@@ -83,7 +83,7 @@ The imported Neon installation uses `DATABASE_SCHEMA=estilo`. Its original table
 | `NEXT_PUBLIC_APP_URL` | Optional. Set an origin with no path, query, or fragment to override the default. Use HTTPS on Vercel. |
 | `DATABASE_URL` | Required for booking and admin. In **Neon → Connect**, select the branch, role and database, enable **Connection pooling**, and copy the URI. |
 | `DATABASE_URL_UNPOOLED` | Required when running migrations against Neon. In the same **Connect** dialog select the same branch, role and database with pooling off. Local PostgreSQL can use `DATABASE_URL` alone. |
-| `DATABASE_SCHEMA` | Server-only. Set `estilo` for the imported Neon installation. Fresh installations use `public` by default. |
+| `DATABASE_SCHEMA` | Server-only. The imported Neon `neondb` uses `estilo` on Vercel Production. Set `estilo` explicitly when connecting to the imported database from a local terminal. Fresh installations use `public` by default. |
 | `AUTH_SECRET` | Required for booking and admin. Generate it locally with the command above. Use a different secret per environment. |
 | `ADMIN_USERNAME`, `ADMIN_PASSWORD` | Private server-only values required for admin access. Choose the owner username and password. |
 | `DEMO_MODE` | Development-only. Leave `false` for real data. `npm run demo` supplies its own isolated configuration. |
@@ -163,8 +163,8 @@ Playwright artifacts are in `test-results/`. The suite checks public layouts at 
 ### Backup, recovery and troubleshooting
 
 - Enable a Neon backup/restore window suitable for business needs. Before schema changes, restore a backup into a separate branch and verify appointments, service snapshots, payment attempts and the exclusion constraint. Keep a separate media backup or R2 export. Keep approved backup retention aligned with the privacy policy.
-- **Reservations are shown as closed.** Check the booking toggle, service price and payment policy, barber assignments, individual hours and business hours. Changes to inactive services never erase historical appointments.
+- **Reservations are shown as closed.** This means the database returned a disabled booking setting. Check the booking toggle in Configuración. If the calendar says availability could not be retrieved, open Vercel Runtime Logs and filter for `booking.read` or `booking.availability`. Verify the Production pooled Neon URL, schema `estilo` for the imported database, migrations and `AUTH_SECRET`. Environment changes take effect on a new deployment.
 - **New bookings conflict or times appear shifted.** Verify schedules and closures in Horarios. Check that the PostgreSQL session time zone is UTC and the app is using the intended database. Avoid editing appointment rows directly. 
 - **Mercado Pago returns and the booking is still pending.** Check webhook delivery and signature configuration, then use the appointment's reconciliation action. An approval after expiration belongs in the manual reconciliation queue. No automatic refund is issued.
-- **Admin login fails.** Check the configured username, password and session secret. Use the same public origin for the browser and the environment configuration. The database must be reachable for login rate limiting.
+- **Admin login fails.** In the Vercel project, verify that `AUTH_SECRET`, `ADMIN_USERNAME` and `ADMIN_PASSWORD` are scoped to Production. Enter the password as its literal value in Vercel and redeploy after corrections. Open the production domain’s `/admin/login` in a private window, enter the credentials, then reload the dashboard and open Calendario to verify session persistence. Runtime Logs identify configuration, origin, rate-limit database and session failures under `auth.*`.
 - **Media uploads fail.** Check R2 credentials, the custom hostname, allowed file types and dimensions. Redeploy after changing the public media hostname so the Next.js image allowlist picks it up.

@@ -2,11 +2,13 @@ import { z } from 'zod';
 import { db } from '@/lib/db';
 import { effectiveStatus, offer, privateAppointment } from '@/lib/bookings';
 import { monthAvailability, monthInput } from '@/lib/schedule';
-import { settings } from '@/lib/settings';
+import { operationalSettings } from '@/lib/settings';
 import { customerWindow } from '@/lib/rules';
 import { getAdmin, limit } from '@/lib/auth';
 import { errorResponse, Problem } from '@/lib/problem';
 import { paymentAvailable } from '@/lib/config';
+import { bookingNotice } from '@/lib/public-booking';
+import { reportOperation } from '@/lib/operations';
 
 export async function GET(req: Request) {
   try {
@@ -18,7 +20,7 @@ export async function GET(req: Request) {
     if (admin && !await getAdmin()) throw new Problem('Inicia sesión para consultar horarios de administración.', 401);
     const data = await db().$transaction(async tx => {
       const now = new Date();
-      const config = await settings(tx);
+      const config = await operationalSettings(tx);
       if (token) {
         const appointment = await privateAppointment(token, tx);
         if (!appointment || effectiveStatus(appointment, now) !== 'CONFIRMED') throw new Problem('No encontramos la cita.', 404);
@@ -39,5 +41,9 @@ export async function GET(req: Request) {
         ...(admin ? { minimumNoticeMinutes: 0, bookingHorizon: 366 } : {}) });
     }, { isolationLevel: 'RepeatableRead', timeout: 8_000 });
     return Response.json(data, { headers: { 'Cache-Control': 'no-store' } });
-  } catch (error) { return errorResponse(error); }
+  } catch (error) {
+    if (error instanceof Problem || error instanceof z.ZodError) return errorResponse(error);
+    reportOperation('booking.availability', error);
+    return errorResponse(new Problem(bookingNotice.unavailable, 503));
+  }
 }

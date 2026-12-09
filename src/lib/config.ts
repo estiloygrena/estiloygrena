@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { demoMode } from './demo-config';
 import { adminCredentialKey } from './security';
+import { ConfigurationError, reportOperation } from './operations';
 export { runtimeDatabaseUrl as databaseUrl } from './database-config';
 export { appOrigin } from './app-url';
 
@@ -14,13 +15,20 @@ export function authConfig() {
     password: z.string().min(1).max(128),
     secret: z.string().min(32),
   }).safeParse({ username: process.env.ADMIN_USERNAME, password: process.env.ADMIN_PASSWORD, secret: process.env.AUTH_SECRET });
-  if (!configured.success) throw Error('Set AUTH_SECRET, ADMIN_USERNAME and ADMIN_PASSWORD.');
+  if (!configured.success) {
+    const variables = { username: 'ADMIN_USERNAME', password: 'ADMIN_PASSWORD', secret: 'AUTH_SECRET' } as const;
+    const invalid = Object.keys(variables).filter(field => configured.error.issues.some(issue => issue.path[0] === field));
+    throw new ConfigurationError(invalid.map(field => variables[field as keyof typeof variables]).join(','),
+      'Check AUTH_SECRET, ADMIN_USERNAME and ADMIN_PASSWORD.');
+  }
   const { username, password, secret } = configured.data;
   return { username, secret, key: adminCredentialKey(secret, username, password) };
 }
 
 export function securitySecret() {
-  return z.string().min(32).parse(process.env.AUTH_SECRET);
+  const secret = process.env.AUTH_SECRET;
+  if (!secret || secret.length < 32) throw new ConfigurationError('AUTH_SECRET', 'Set AUTH_SECRET to at least 32 characters.');
+  return secret;
 }
 
 export function paymentConfig() {
@@ -76,5 +84,8 @@ export function mediaConfig() {
 export function mediaAvailable() {
   if (demoMode()) return Boolean(process.env.DATABASE_URL);
   try { return Boolean(mediaConfig()); }
-  catch { return false; }
+  catch {
+    reportOperation('storage.configuration', new ConfigurationError('R2_*', 'Check the R2 environment variables.'));
+    return false;
+  }
 }

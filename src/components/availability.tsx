@@ -1,14 +1,12 @@
 import { addDays, dayKey } from '@/lib/dates';
-import { bookingOptions } from '@/lib/public-booking';
-import type { publicContent } from '@/lib/settings';
+import { bookingNotice, publicBooking } from '@/lib/public-booking';
 import { AvailabilityPicker } from './availability-picker';
-import { demoMode } from '@/lib/demo-config';
 
-export function Availability({ catalog, serviceId }: { catalog: Awaited<ReturnType<typeof publicContent>>; serviceId?: string }) {
+export async function Availability({ serviceId }: { serviceId?: string }) {
+  const booking = await publicBooking();
   const today = dayKey();
-  const options = bookingOptions(catalog.services, catalog.settings);
-  const selected = options.find(item => item.id === serviceId);
-  return <AvailabilityPicker options={selected ? [selected] : options} today={today}
-    lastDay={addDays(today, catalog.settings.bookingHorizon)} open={catalog.settings.bookingEnabled}
-    catalogOnly={demoMode() && !process.env.DATABASE_URL}/>;
+  const options = serviceId ? booking.options.filter(item => item.id === serviceId) : booking.options;
+  return <AvailabilityPicker options={options} today={today}
+    lastDay={booking.status === 'open' ? addDays(today, booking.settings.bookingHorizon) : today}
+    emptyMessage={booking.status === 'open' ? bookingNotice.empty : bookingNotice[booking.status]}/>;
 }

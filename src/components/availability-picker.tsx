@@ -6,8 +6,8 @@ import { Calendar, type Selection } from './calendar';
 import { atLocal, dateLabel, formatMinute } from '@/lib/dates';
 import type { BookingOption } from '@/lib/public-booking';
 
-export function AvailabilityPicker({ options, today, lastDay, catalogOnly, open = false }: {
-  options: BookingOption[]; today: string; lastDay: string; catalogOnly: boolean; open?: boolean;
+export function AvailabilityPicker({ options, today, lastDay, emptyMessage }: {
+  options: BookingOption[]; today: string; lastDay: string; emptyMessage: string;
 }) {
   const [serviceId, setServiceId] = useState(options[0]?.id ?? '');
   const [barber, setBarber] = useState('');
@@ -16,8 +16,7 @@ export function AvailabilityPicker({ options, today, lastDay, catalogOnly, open 
   const service = options.find(item => item.id === serviceId);
 
   if (!service) return <div className="availability-empty">
-    <p>{catalogOnly ? 'La agenda de prueba requiere la base de datos local.' : open
-      ? 'Por ahora no hay servicios disponibles para reservar.' : 'Las reservaciones en línea están cerradas por ahora.'}</p>
+    <p>{emptyMessage}</p>
     <Link href="/reservar" className="text-link">Ir a reservaciones</Link>
   </div>;
 

@@ -1,12 +1,16 @@
 import type { Service } from '@/generated/prisma/client';
+import { cache } from 'react';
+import { connection } from 'next/server';
 import { offer } from './bookings';
-import { paymentAvailable } from './config';
+import { paymentAvailable, securitySecret } from './config';
 import { addDays, dayKey } from './dates';
 import { db } from './db';
+import { demoMode } from './demo-config';
+import { reportOperation } from './operations';
 import { dayInput, hourInput, monthAvailability } from './schedule';
-import type { publicContent } from './settings';
+import { operationalSettings } from './settings';
 
-type BookingSettings = Awaited<ReturnType<typeof publicContent>>['settings'];
+type BookingSettings = Awaited<ReturnType<typeof operationalSettings>>;
 type BarberChoice = { id: string; name: string };
 export type BookingOption = { id: string; name: string; description: string; price: number; duration: number;
   online: boolean; shop: boolean; due: number; barbers: BarberChoice[] };
@@ -14,7 +18,7 @@ export type BookingPreset = { serviceId?: string; barberId?: string; slot?: { da
 
 type BookableService = Service & { barbers: { barber: BarberChoice }[] };
 
-export function bookingOptions(services: BookableService[], settings: BookingSettings): BookingOption[] {
+function bookingOptions(services: BookableService[], settings: BookingSettings): BookingOption[] {
   if (!settings.bookingEnabled) return [];
   const online = settings.onlineEnabled && paymentAvailable();
   return services.flatMap(service => {
@@ -26,20 +30,35 @@ export function bookingOptions(services: BookableService[], settings: BookingSet
   });
 }
 
-export async function readBookingOptions(settings: BookingSettings) {
-  if (!process.env.DATABASE_URL || !settings.bookingEnabled) return [];
+export const bookingNotice = {
+  paused: 'Las reservaciones en línea están cerradas por ahora.',
+  empty: 'Por ahora no hay servicios disponibles para reservar.',
+  unavailable: 'No pudimos consultar la agenda en este momento. Intenta de nuevo más tarde.',
+  demo: 'La agenda de prueba requiere la base de datos local.',
+} as const;
+
+type PublicBooking = { status: 'open'; settings: BookingSettings; options: BookingOption[] }
+  | { status: keyof typeof bookingNotice; options: [] };
+
+export const publicBooking = cache(async (): Promise<PublicBooking> => {
+  await connection();
+  if (!process.env.DATABASE_URL && demoMode()) return { status: 'demo', options: [] };
   try {
+    const settings = await operationalSettings();
+    if (!settings.bookingEnabled) return { status: 'paused', options: [] };
+    securitySecret();
     const services = await db().service.findMany({
       where: { active: true, consultationOnly: false, priceCents: { not: null }, barbers: { some: { barber: { active: true } } } },
       orderBy: [{ position: 'asc' }, { name: 'asc' }],
       include: { barbers: { where: { barber: { active: true } }, select: { barber: { select: { id: true, name: true } } }, orderBy: { barber: { name: 'asc' } } } },
     });
-    return bookingOptions(services, settings);
-  } catch {
-    console.error('Booking catalog temporarily unavailable');
-    return [];
+    const options = bookingOptions(services, settings);
+    return options.length ? { status: 'open', settings, options } : { status: 'empty', options: [] };
+  } catch (error) {
+    reportOperation('booking.read', error);
+    return { status: 'unavailable', options: [] };
   }
-}
+});
 
 export async function bookingPreset(query: Record<string, string | string[] | undefined>, options: BookingOption[], settings: BookingSettings): Promise<BookingPreset> {
   const service = options.find(option => option.id === query.servicio);
@@ -60,6 +79,8 @@ export async function bookingPreset(query: Record<string, string | string[] | un
     if (month.days.some(entry => entry.day === day.data && entry.times.includes(minute.data))) {
       return { ...selection, slot: { day: day.data, minute: minute.data } };
     }
-  } catch { /* The reservation calendar can retry the authoritative availability read. */ }
+  } catch (error) {
+    reportOperation('booking.preset', error);
+  }
   return { ...selection, slot: { day: day.data }, changed: true };
 }

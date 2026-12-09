@@ -9,6 +9,7 @@ import { slugFromName } from './catalog-slug';
 import { demoMode } from './demo-config';
 import { demoHaircuts, demoServices } from './demo-fixtures';
 import { configuredSchema } from './database-config';
+import { ConfigurationError, reportOperation } from './operations';
 
 export const defaults = {
   ...brand, id: 1, logoId: null, bookingEnabled: false, allowInShop: false, onlineEnabled: false,
@@ -20,6 +21,12 @@ export const defaults = {
 
 export async function settings(tx: Db = db()) {
   return await tx.businessSettings.findUnique({ where: { id: 1 } }) ?? defaults;
+}
+
+export async function operationalSettings(tx: Db = db()) {
+  const config = await tx.businessSettings.findUnique({ where: { id: 1 } });
+  if (!config) throw new ConfigurationError('BusinessSettings', 'Initialize the business settings in the application schema.');
+  return config;
 }
 
 const originals = collageOrder.map(id => initialPhotos[id - 1]);
@@ -55,8 +62,8 @@ export const publicContent = cache(async () => {
   try {
     return await unstable_cache(readPublicContent, ['eg-public-content-v8', configuredSchema(), sha256(process.env.DATABASE_URL)],
       { tags: ['public-content'], revalidate: 60 })();
-  } catch {
-    console.error('Public catalog temporarily unavailable');
+  } catch (error) {
+    reportOperation('catalog.read', error);
     return baseline;
   }
 });

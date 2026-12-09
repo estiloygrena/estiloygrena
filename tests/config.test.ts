@@ -36,6 +36,26 @@ describe('deployment configuration', () => {
     expect(config).not.toHaveProperty('password');
     expect(config.key).toBe(adminCredentialKey(config.secret, config.username, password));
   });
+
+  it('selects estilo for the imported Neon production database with no explicit schema', () => {
+    const database = 'postgresql://example@ep-sample-pooler.example.neon.tech/neondb';
+    vi.stubEnv('DATABASE_URL', database);
+    vi.stubEnv('DATABASE_URL_UNPOOLED', 'postgresql://example@ep-sample.example.neon.tech/neondb');
+    vi.stubEnv('DATABASE_SCHEMA', undefined);
+    vi.stubEnv('VERCEL_ENV', 'production');
+    expect(configuredSchema()).toBe('estilo');
+    expect(new URL(runtimeDatabaseUrl()).hostname).toBe('ep-sample-pooler.example.neon.tech');
+    expect(new URL(migrationDatabaseUrl()!).searchParams.get('schema')).toBe('estilo');
+    vi.stubEnv('DATABASE_SCHEMA', 'public');
+    expect(() => runtimeDatabaseUrl()).toThrow(/Use schema estilo/);
+    expect(() => migrationDatabaseUrl()).toThrow(/Use schema estilo/);
+    vi.stubEnv('DATABASE_SCHEMA', undefined);
+    vi.stubEnv('DATABASE_URL', database.replace('-pooler.', '.'));
+    expect(() => runtimeDatabaseUrl()).toThrow(/pooled Neon/);
+    vi.stubEnv('DATABASE_URL', database.replace('/neondb', '/estilo_preview'));
+    vi.stubEnv('VERCEL_ENV', 'preview');
+    expect(configuredSchema()).toBe('public');
+  });
 });
 
 describe('application URLs', () => {
@@ -62,9 +82,10 @@ describe('application URLs', () => {
   it('rejects missing hosted domains and invalid explicit origins', () => {
     expect(() => appOrigin({ VERCEL_ENV: 'production', VERCEL_URL: hosts.VERCEL_URL })).toThrow(/VERCEL_PROJECT_PRODUCTION_URL/);
     expect(() => appOrigin({ VERCEL_ENV: 'preview', VERCEL_PROJECT_PRODUCTION_URL: hosts.VERCEL_PROJECT_PRODUCTION_URL })).toThrow(/VERCEL_URL/);
-    expect(() => appOrigin({ VERCEL_ENV: 'preview', VERCEL_URL: 'https://preview.example' })).toThrow(/bare domain/);
+    expect(() => appOrigin({ VERCEL_ENV: 'preview', VERCEL_URL: 'https://preview.example' })).toThrow(/bare public domain/);
+    expect(() => appOrigin({ VERCEL: '1' })).toThrow(/Vercel system environment variables/);
     for (const NEXT_PUBLIC_APP_URL of ['http://example.test', 'https://example.test/path', 'https://example.test/?q=1',
-      'https://example.test/#fragment', 'https://user@example.test']) {
+      'https://example.test/#fragment', 'https://user@example.test', 'https://localhost:3000']) {
       expect(() => appOrigin({ ...hosts, VERCEL_ENV: 'production', NEXT_PUBLIC_APP_URL })).toThrow(/NEXT_PUBLIC_APP_URL/);
     }
   });

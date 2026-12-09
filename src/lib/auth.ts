@@ -7,6 +7,7 @@ import { db, rateLimitTable } from './db';
 import { createSession, hmac, sha256, verifySession } from './security';
 import { Problem } from './problem';
 import { demoMode } from './demo-config';
+import { reportOperation } from './operations';
 
 const production = process.env.NODE_ENV === 'production';
 const cookieName = production ? '__Host-eg-admin' : 'eg-admin';
@@ -26,7 +27,10 @@ export const getAdmin = cache(async function () {
       where: { tokenHash: sha256(value), expiresAt: { gt: new Date() } }, select: { tokenHash: true },
     });
     return active ? config.username : null;
-  } catch { return null; }
+  } catch (error) {
+    reportOperation('auth.session_read', error);
+    return null;
+  }
 });
 
 export async function requireAdmin() {

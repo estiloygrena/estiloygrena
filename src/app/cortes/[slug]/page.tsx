@@ -5,7 +5,7 @@ import { haircutCover } from '@/lib/catalog';
 import { HaircutDetail } from '@/components/catalog-content';
 import { SitePage } from '@/components/site-page';
 import { Availability } from '@/components/availability';
-import { bookingOptions } from '@/lib/public-booking';
+import { publicBooking } from '@/lib/public-booking';
 
 type Props = { params: Promise<{ slug: string }> };
 
@@ -21,15 +21,15 @@ export async function generateMetadata({ params }: Props) {
 export default async function Haircut({ params }: Props) {
   const { slug } = await params;
   const catalog = await publicContent();
-  const { haircuts, services, settings } = catalog;
+  const { haircuts, services } = catalog;
   const style = haircuts.find(item => item.slug === slug);
   if (!style) notFound();
   const associated = services.filter(service => style.services.some(link => link.serviceId === service.id));
   const explicit = haircuts.filter(item => style.related.some(link => link.relatedId === item.id));
   const suggested = haircuts.filter(item => item.id !== style.id && item.services.some(link => style.services.some(share => share.serviceId === link.serviceId)));
   const related = explicit.length ? explicit : suggested.length ? suggested : haircuts.filter(item => item.id !== style.id);
-  const bookingService = bookingOptions(associated, settings)[0]?.id;
+  const bookingService = (await publicBooking()).options.find(option => associated.some(service => service.id === option.id))?.id;
   return <SitePage><HaircutDetail style={style} services={associated} bookingService={bookingService} related={related.slice(0, 4)}/>
-    {bookingService && <section className="site-width catalog-availability"><h2>Disponibilidad</h2><Availability catalog={catalog} serviceId={bookingService}/></section>}
+    {bookingService && <section className="site-width catalog-availability"><h2>Disponibilidad</h2><Availability serviceId={bookingService}/></section>}
   </SitePage>;
 }
