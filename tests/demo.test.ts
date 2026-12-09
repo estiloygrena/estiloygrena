@@ -8,7 +8,8 @@ describe('local demo boundaries', () => {
     expect(demoMode(local)).toBe(true);
     expect(demoMode({ ...local, DEMO_MODE: 'false' })).toBe(false);
     for (const env of [{ NODE_ENV: 'production' }, { NODE_ENV: 'test' }, { VERCEL: '1' }, { VERCEL_ENV: 'preview' },
-      { VERCEL_URL: 'example.vercel.app' }, { NEXT_PUBLIC_APP_URL: 'https://example.com' }]) {
+      { VERCEL_URL: 'example.vercel.app' }, { VERCEL_PROJECT_PRODUCTION_URL: 'live.vercel.app' },
+      { NEXT_PUBLIC_APP_URL: 'https://example.com' }]) {
       expect(demoMode({ ...local, ...env })).toBe(false);
     }
   });

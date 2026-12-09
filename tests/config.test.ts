@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { appOrigin, authConfig } from '@/lib/config';
+import { appUrl, appointmentUrl, isAppOrigin } from '@/lib/app-url';
 import { configuredSchema, migrationDatabaseUrl, runtimeDatabaseUrl } from '@/lib/database-config';
 import { adminCredentialKey } from '@/lib/security';
 
@@ -24,12 +25,7 @@ describe('deployment configuration', () => {
     expect(() => configuredSchema()).toThrow(/schema name/);
   });
 
-  it('requires an HTTPS origin on Vercel and keeps credentials private and literal', () => {
-    vi.stubEnv('VERCEL_ENV', 'production');
-    vi.stubEnv('NEXT_PUBLIC_APP_URL', 'http://example.test');
-    expect(() => appOrigin()).toThrow();
-    vi.stubEnv('NEXT_PUBLIC_APP_URL', 'https://example.test');
-    expect(appOrigin()).toBe('https://example.test');
+  it('keeps credentials private and literal', () => {
     vi.stubEnv('AUTH_SECRET', 'a-long-isolated-auth-test-secret-at-least-32');
     vi.stubEnv('ADMIN_USERNAME', 'owner');
     vi.stubEnv('ADMIN_PASSWORD', undefined);
@@ -39,5 +35,52 @@ describe('deployment configuration', () => {
     const config = authConfig();
     expect(config).not.toHaveProperty('password');
     expect(config.key).toBe(adminCredentialKey(config.secret, config.username, password));
+  });
+});
+
+describe('application URLs', () => {
+  const hosts = {
+    VERCEL_PROJECT_PRODUCTION_URL: 'estilo.vercel.app',
+    VERCEL_URL: 'estilo-deployment.vercel.app',
+  };
+
+  it('uses the production project domain, the preview deployment domain, and localhost in development', () => {
+    expect(appOrigin({ ...hosts, VERCEL_ENV: 'production' })).toBe('https://estilo.vercel.app');
+    expect(appOrigin({ ...hosts, VERCEL_ENV: 'preview' })).toBe('https://estilo-deployment.vercel.app');
+    expect(appOrigin({ ...hosts, VERCEL_ENV: 'development' })).toBe('http://localhost:3000');
+    expect(appOrigin({})).toBe('http://localhost:3000');
+  });
+
+  it('prioritizes an explicit origin and normalizes a trailing slash', () => {
+    for (const VERCEL_ENV of ['production', 'preview']) {
+      expect(appOrigin({ ...hosts, VERCEL_ENV, NEXT_PUBLIC_APP_URL: 'https://barberia.example/' })).toBe('https://barberia.example');
+    }
+    expect(appOrigin({ NEXT_PUBLIC_APP_URL: 'http://127.0.0.1:3101' })).toBe('http://127.0.0.1:3101');
+    expect(appOrigin({ ...hosts, VERCEL_ENV: 'production', NEXT_PUBLIC_APP_URL: '' })).toBe('https://estilo.vercel.app');
+  });
+
+  it('rejects missing hosted domains and invalid explicit origins', () => {
+    expect(() => appOrigin({ VERCEL_ENV: 'production', VERCEL_URL: hosts.VERCEL_URL })).toThrow(/VERCEL_PROJECT_PRODUCTION_URL/);
+    expect(() => appOrigin({ VERCEL_ENV: 'preview', VERCEL_PROJECT_PRODUCTION_URL: hosts.VERCEL_PROJECT_PRODUCTION_URL })).toThrow(/VERCEL_URL/);
+    expect(() => appOrigin({ VERCEL_ENV: 'preview', VERCEL_URL: 'https://preview.example' })).toThrow(/bare domain/);
+    for (const NEXT_PUBLIC_APP_URL of ['http://example.test', 'https://example.test/path', 'https://example.test/?q=1',
+      'https://example.test/#fragment', 'https://user@example.test']) {
+      expect(() => appOrigin({ ...hosts, VERCEL_ENV: 'production', NEXT_PUBLIC_APP_URL })).toThrow(/NEXT_PUBLIC_APP_URL/);
+    }
+  });
+
+  it('shares the deployed origin across links and restricts accepted request origins', () => {
+    vi.stubEnv('VERCEL_ENV', 'production');
+    vi.stubEnv('VERCEL_PROJECT_PRODUCTION_URL', hosts.VERCEL_PROJECT_PRODUCTION_URL);
+    vi.stubEnv('VERCEL_URL', hosts.VERCEL_URL);
+    vi.stubEnv('NEXT_PUBLIC_APP_URL', undefined);
+    expect(appointmentUrl('abc123')).toBe('https://estilo.vercel.app/reservacion/abc123');
+    expect(appUrl('/sitemap.xml')).toBe('https://estilo.vercel.app/sitemap.xml');
+    expect(isAppOrigin('https://estilo-deployment.vercel.app')).toBe(true);
+    expect(isAppOrigin('https://estilo.vercel.app.attacker.test')).toBe(false);
+    const preview = { ...hosts, VERCEL_ENV: 'preview', NEXT_PUBLIC_APP_URL: 'https://preview.example' };
+    expect(isAppOrigin('https://preview.example', preview)).toBe(true);
+    expect(isAppOrigin('https://estilo-deployment.vercel.app', preview)).toBe(true);
+    expect(isAppOrigin('https://estilo.vercel.app', preview)).toBe(false);
   });
 });

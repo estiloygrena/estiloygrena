@@ -76,9 +76,17 @@ test('shop booking, private calendar, changes, and cancellation', async ({ page 
   await review();
   await page.setViewportSize({ width: 390, height: 844 });
   await page.screenshot({ path: info.outputPath('revision-movil.png'), fullPage: true, animations: 'disabled' });
+  let managementHref: string | undefined;
+  await page.route('**/api/reservas', async route => {
+    const response = await route.fetch();
+    managementHref = (await response.json()).manage;
+    await route.fulfill({ response });
+  }, { times: 1 });
   await page.getByRole('button', { name: 'Confirmar cita' }).click();
   await expect(page.getByRole('heading', { name: 'Cita confirmada' })).toBeVisible();
   const manageUrl = page.url();
+  expect(new URL(manageUrl).origin).toBe(origin);
+  expect(managementHref).toBe(manageUrl);
   const icsHref = await page.getByRole('link', { name: 'Agregar al calendario' }).getAttribute('href');
   expect(await (await page.request.get(icsHref!)).text()).toContain('BEGIN:VEVENT');
   expect((await page.request.get(`/reservacion/${'f'.repeat(64)}`)).status()).toBe(404);
@@ -97,6 +105,10 @@ test('shop booking, private calendar, changes, and cancellation', async ({ page 
   await page.getByText('Cancelar cita', { exact: true }).click();
   await page.getByRole('button', { name: 'Confirmar cancelación' }).click();
   await expect(page.getByRole('heading', { name: 'Cita cancelada' })).toBeVisible();
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.getByRole('button', { name: 'Copiar enlace de mi cita' }).click();
+  await expect(page.getByText('Enlace copiado.')).toBeVisible();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(manageUrl);
 });
 
 test('mocked hosted payment stays pending until a verified webhook', async ({ page, request }, info) => {

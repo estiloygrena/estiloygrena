@@ -80,7 +80,7 @@ The imported Neon installation uses `DATABASE_SCHEMA=estilo`. Its original table
 
 | Variable | Required and where to get it |
 | --- | --- |
-| `NEXT_PUBLIC_APP_URL` | Required on Vercel. Copy the canonical HTTPS origin from **Project → Settings → Domains**. Set Preview to its stable HTTPS origin. Local development defaults to `http://localhost:3000`. |
+| `NEXT_PUBLIC_APP_URL` | Optional. Set an origin with no path, query, or fragment to override the default. Use HTTPS on Vercel. |
 | `DATABASE_URL` | Required for booking and admin. In **Neon → Connect**, select the branch, role and database, enable **Connection pooling**, and copy the URI. |
 | `DATABASE_URL_UNPOOLED` | Required when running migrations against Neon. In the same **Connect** dialog select the same branch, role and database with pooling off. Local PostgreSQL can use `DATABASE_URL` alone. |
 | `DATABASE_SCHEMA` | Server-only. Set `estilo` for the imported Neon installation. Fresh installations use `public` by default. |
@@ -95,6 +95,8 @@ The imported Neon installation uses `DATABASE_SCHEMA=estilo`. Its original table
 | `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | Required for R2 uploads. Use **R2 → Manage API Tokens**. Create an **Object Read & Write** token scoped to this bucket and copy the two S3 credentials. |
 | `R2_PUBLIC_BASE_URL` | Required for R2 uploads. In the bucket’s **Settings → Custom Domains**, attach a dedicated public HTTPS hostname and use its root URL. Set it before building. |
 | `CRON_SECRET` | Optional. Generate a separate random secret of at least 32 characters to authorize daily cleanup and reconciliation. |
+
+Leave `NEXT_PUBLIC_APP_URL` unset for the first Vercel deployment. The app uses `https://${VERCEL_PROJECT_PRODUCTION_URL}` in Production and `https://${VERCEL_URL}` in Preview. Keep **Enable access to System Environment Variables** enabled in the project. Local development defaults to `http://localhost:3000`. Set a custom origin for the intended environment and redeploy when you want it used for canonical URLs, customer links, and payment callbacks. [Vercel system environment variables](https://vercel.com/docs/environment-variables/system-environment-variables)
 
 Set separate credentials and databases for local, preview and production. Vercel Production accepts `estilo_production` for fresh installations or the imported `neondb` with `DATABASE_SCHEMA=estilo`. Vercel Preview requires `estilo_preview`; give it a separate database and bucket without copied customer records. Production payment tokens are restricted to Vercel production. Keep all credentials out of source control and server logs. Rotate credentials by replacing the environment values and redeploying. Rotating the owner credential or `AUTH_SECRET` invalidates admin sessions. Existing customer links remain valid because their hashes remain in the database.
 
@@ -153,7 +155,7 @@ Playwright artifacts are in `test-results/`. The suite checks public layouts at 
 
 1. Use separate Neon Preview and Production databases. Configure Preview with a database named `estilo_preview`. For this existing catalog, configure Production with the migrated database and `DATABASE_SCHEMA=estilo`. Copy the matching pooled and direct connections.
 2. From a secure terminal with the target database URLs and schema set, run `npm ci`, `npm run db:migrate` and `npm run db:init`. Configure a separate `AUTH_SECRET`, `ADMIN_USERNAME` and `ADMIN_PASSWORD` in each Vercel environment.
-3. Create a Vercel project with the Next.js preset, the project root as Root Directory and `npm run build` as Build Command. Use Node.js 22.x or a compatible later version. Add the production domain and a stable preview HTTPS URL in **Settings → Domains**, then set the matching Preview and Production variables under **Settings → Environment Variables**. Deploy a preview from the linked Git repository or run `npx vercel@latest` from this directory.
+3. Create a Vercel project with the Next.js preset, the project root as Root Directory and `npm run build` as Build Command. Use Node.js 22.x or a compatible later version. Enable system environment variables and set the matching Preview and Production credentials. Vercel assigns the deployment domains. Deploy a preview from the linked Git repository or run `npx vercel@latest` from this directory.
 4. In Preview, check `/admin/login`, configure a test service, staff and hours, then test a cash booking and an R2 upload. When Mercado Pago sandbox credentials are available, verify the webhook, checkout, cancellation and refund handling with the sandbox account.
 5. Review the policy text and confirm the owner’s prices, hours and staff. Deploy the checked build to the identified production project through Vercel or `npx vercel@latest --prod`. Verify the public calendar, in-person payment and owner login on the production domain. When Mercado Pago is approved for activation and its credentials are available, register the production webhook, verify its delivery and enable the payment method in **Configuración**.
 6. Set `CRON_SECRET` if using daily maintenance. The included route expires holds, checks recent pending payments and removes expired sessions, old rate limits and unreferenced media. Slot reuse and normal payment confirmation also work between runs.

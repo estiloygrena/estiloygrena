@@ -11,6 +11,7 @@ import { ManageControls } from '@/components/manage-controls';
 import { CopyLink } from '@/components/copy-link';
 import { demoMode } from '@/lib/demo-config';
 import { paymentAvailable } from '@/lib/config';
+import { appointmentUrl } from '@/lib/app-url';
 
 export const metadata = { title: 'Tu cita', robots: { index: false, follow: false } };
 export default async function Appointment({ params }: { params: Promise<{ token: string }> }) {
@@ -45,7 +46,7 @@ export default async function Appointment({ params }: { params: Promise<{ token:
     </dl>
     <div className="actions">
       {isConfirmed && <a className="button" href={`/reservacion/${token}/calendario`}>Agregar al calendario</a>}
-      <CopyLink href={`/reservacion/${token}`}/>
+      <CopyLink href={appointmentUrl(token)}/>
       <a className="button button-outline" href={settings.directions}>Cómo llegar</a>
       {!demoMode() && <a className="text-link" href={whatsapp(settings.phone, `Hola, tengo una pregunta sobre mi cita ${current.reference}.`)}>Ayuda por WhatsApp</a>}
     </div>

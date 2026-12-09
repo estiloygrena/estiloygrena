@@ -30,7 +30,10 @@ suite('PostgreSQL scheduling and mocked Mercado Pago', () => {
     await db().businessHours.createMany({ data: Array.from({ length: 7 }, (_, weekday) => ({ weekday, startMinute: 480, endMinute: 1200 })), skipDuplicates: true });
   });
   afterAll(async () => { await db().$disconnect(); vi.unstubAllGlobals(); });
-  afterEach(() => vi.unstubAllGlobals());
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  });
 
   async function fixture(count = 1, duration = 60, remote = false) {
     const service = await db().service.create({ data: {
@@ -198,12 +201,20 @@ suite('PostgreSQL scheduling and mocked Mercado Pago', () => {
     const f = await fixture(1, 60, true);
     const reserved = await reserve(f.request());
     const { attempt } = (await privateAppointment(reserved.token))!;
+    vi.stubEnv('VERCEL_ENV', 'preview');
+    vi.stubEnv('VERCEL_URL', 'estilo-payment-preview.vercel.app');
+    vi.stubEnv('VERCEL_PROJECT_PRODUCTION_URL', 'estilo.vercel.app');
+    vi.stubEnv('NEXT_PUBLIC_APP_URL', undefined);
     let payment = mockPayment(numericId(), attempt!.id);
     const mocked = vi.fn(async (input: string, init?: RequestInit) => {
       if (input.includes('preferences')) {
         const req = JSON.parse(String(init?.body));
         expect(req.external_reference).toBe(attempt?.id);
         expect(req.items[0]).toMatchObject({ currency_id: 'MXN', unit_price: 180 });
+        const preview = 'https://estilo-payment-preview.vercel.app';
+        const result = `${preview}/pago/resultado?referencia=${attempt!.id}`;
+        expect(req.back_urls).toEqual({ success: result, pending: result, failure: result });
+        expect(req.notification_url).toBe(`${preview}/api/mercado-pago/webhook?source_news=webhooks`);
         return Response.json({ id: randomUUID(), init_point: 'https://www.mercadopago.com.mx/checkout/v1', sandbox_init_point: 'https://sandbox.mercadopago.com.mx/checkout/v1' });
       }
       return Response.json(payment);

@@ -9,7 +9,8 @@ import { resolve } from 'node:path';
 const seedOnly = process.argv.includes('--seed-only');
 const testRun = process.argv.includes('--test');
 const port = process.env.DEMO_PORT || '3101';
-if (process.env.VERCEL || process.env.VERCEL_ENV || process.env.VERCEL_URL || process.env.NODE_ENV === 'production') {
+if (process.env.VERCEL || process.env.VERCEL_ENV || process.env.VERCEL_URL ||
+    process.env.VERCEL_PROJECT_PRODUCTION_URL || process.env.NODE_ENV === 'production') {
   throw new Error('The demo launcher is for local development only.');
 }
 if (!/^\d{4,5}$/.test(port) || Number(port) > 65535) throw new Error('DEMO_PORT must be a valid local port.');

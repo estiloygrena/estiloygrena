@@ -1,3 +1,5 @@
+import { appOrigin } from './app-url';
+
 const demoDatabaseName = /^\/estilo_demo(?:_[a-z0-9]+)?$/;
 const localHosts = ['127.0.0.1', 'localhost', '[::1]'];
 
@@ -6,10 +8,14 @@ export const isDemoDatabase = (url: URL) => demoDatabaseName.test(url.pathname);
 type Environment = Record<string, string | undefined>;
 
 export function demoMode(env: Environment = process.env) {
-  const origin = URL.parse(env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000');
-  return env.DEMO_MODE === 'true' && env.NODE_ENV === 'development' &&
-    !env.VERCEL && !env.VERCEL_ENV && !env.VERCEL_URL &&
-    origin?.protocol === 'http:' && localHosts.includes(origin.hostname);
+  if (env.DEMO_MODE !== 'true' || env.NODE_ENV !== 'development' ||
+      env.VERCEL || env.VERCEL_ENV || env.VERCEL_URL || env.VERCEL_PROJECT_PRODUCTION_URL) return false;
+  try {
+    const origin = new URL(appOrigin(env));
+    return origin.protocol === 'http:' && localHosts.includes(origin.hostname);
+  } catch {
+    return false;
+  }
 }
 
 export function requireDemoDatabase(value: string | undefined, env: Environment = process.env) {

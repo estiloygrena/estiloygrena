@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { publicContent } from '@/lib/settings';
 import { featuredItems, haircutCover } from '@/lib/catalog';
 import { formatMinute } from '@/lib/dates';
-import { appOrigin } from '@/lib/config';
+import { appOrigin, appUrl } from '@/lib/app-url';
 import { SitePage } from '@/components/site-page';
 import { Collage } from '@/components/collage';
 import { Gallery } from '@/components/gallery';
@@ -33,7 +33,7 @@ export default async function Home() {
       ? { '@type': 'PostalAddress', streetAddress: 'Gral. Plutarco Elías Calles 3216, Riberas del Río',
         addressLocality: 'Guadalupe', addressRegion: 'Nuevo León', postalCode: '67160', addressCountry: 'MX' }
       : { '@type': 'PostalAddress', streetAddress: settings.address, addressCountry: 'MX' },
-    image: new URL('/images/cortes/corte-013.jpeg', appOrigin()).toString(),
+    image: appUrl('/images/cortes/corte-013.jpeg'),
     openingHoursSpecification: hours.map(hour => ({
       '@type': 'OpeningHoursSpecification', dayOfWeek: ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][hour.weekday],
       opens: formatMinute(hour.startMinute), closes: hour.endMinute === 1440 ? '23:59' : formatMinute(hour.endMinute),

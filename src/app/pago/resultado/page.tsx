@@ -6,6 +6,7 @@ import { privateAppointment, effectiveStatus } from '@/lib/bookings';
 import { appointmentLabels } from '@/lib/labels';
 import { FlowPage } from '@/components/flow-page';
 import { demoMode } from '@/lib/demo-config';
+import { appointmentUrl } from '@/lib/app-url';
 
 export const metadata = { title: 'Estado del pago', robots: { index: false, follow: false } };
 export default async function Result({ searchParams }: { searchParams: Promise<{ referencia?: string }> }) {
@@ -22,7 +23,7 @@ export default async function Result({ searchParams }: { searchParams: Promise<{
         : 'Estamos esperando la confirmación de Mercado Pago. Revisa el estado desde el enlace de tu cita.')
       : status === 'CONFIRMED' ? 'Consulta los detalles de tu cita y el saldo, si aplica.'
       : 'Consulta el estado con el enlace privado de tu cita.'}</p>
-    <div className="actions">{appointment && token ? <Link className="button" href={`/reservacion/${token}`}>Ver mi cita</Link>
+    <div className="actions">{appointment && token ? <Link className="button" href={appointmentUrl(token)}>Ver mi cita</Link>
       : <Link href="/" className="button button-outline">Volver al inicio</Link>}</div>
   </FlowPage>;
 }

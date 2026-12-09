@@ -2,21 +2,11 @@ import { z } from 'zod';
 import { demoMode } from './demo-config';
 import { adminCredentialKey } from './security';
 export { runtimeDatabaseUrl as databaseUrl } from './database-config';
+export { appOrigin } from './app-url';
 
 const text = z.string().trim().min(1);
 const https = z.url({ protocol: /^https$/ });
 const production = () => process.env.VERCEL_ENV === 'production';
-const preview = () => process.env.VERCEL_ENV === 'preview';
-
-export function appOrigin() {
-  const raw = process.env.NEXT_PUBLIC_APP_URL || (preview() && process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : 'http://localhost:3000');
-  const url = URL.parse(raw);
-  if (!url || !/^https?:$/.test(url.protocol) || url.username || url.password || url.search || url.hash || url.pathname !== '/' ||
-      ((production() || preview()) && url.protocol !== 'https:')) {
-    throw Error('NEXT_PUBLIC_APP_URL must be an origin, using HTTPS on Vercel.');
-  }
-  return url.origin;
-}
 
 export function authConfig() {
   const configured = z.object({

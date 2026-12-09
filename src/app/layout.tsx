@@ -6,7 +6,7 @@ import './globals.css';
 import './editorial.css';
 import { brand } from '@/lib/brand';
 import { demoMode } from '@/lib/demo-config';
-import { appOrigin } from '@/lib/config';
+import { appOrigin } from '@/lib/app-url';
 
 const origin = appOrigin();
 const editorial = localFont({

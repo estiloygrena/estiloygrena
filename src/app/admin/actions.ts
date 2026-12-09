@@ -18,6 +18,7 @@ import { reconcileAttempt, recordCash, refundPayment, syncPayment } from '@/lib/
 import { slugFromName, validSlug } from '@/lib/catalog-slug';
 import type { Prisma } from '@/generated/prisma/client';
 import { demoMode } from '@/lib/demo-config';
+import { appointmentUrl } from '@/lib/app-url';
 
 export type AdminState = { error?: string; message?: string; warning?: string; href?: string; customerHref?: string;
   affected?: { id: string; reference: string }[] };
@@ -282,7 +283,7 @@ export async function adminAction(_state: AdminState, data: FormData): Promise<A
         const input = bookingInput.parse({ ...Object.fromEntries(data), barberId: optionalId(data, 'barberId'), method: 'shop' });
         const result = await reserve(input, source, actor);
         href = `/admin/citas/${result.appointment.id}`;
-        customerHref = `/reservacion/${result.token}`;
+        customerHref = appointmentUrl(result.token);
         message = 'Cita registrada.';
         break;
       }

@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
-import { appOrigin, paymentConfig } from './config';
+import { paymentConfig } from './config';
+import { appUrl } from './app-url';
 import { db, serialized, type Db } from './db';
 import { audit, effectiveStatus, privateAppointment } from './bookings';
 import { ledger } from './rules';
@@ -37,7 +38,7 @@ async function api(path: string, body?: unknown, options?: { key?: string; inclu
 
 const preferenceResponse = z.object({ id: z.string().min(1), init_point: z.url(), sandbox_init_point: z.url().optional() });
 const demoPreference = (id: string) => `demo:${id}`;
-const demoCheckout = (id: string) => `${appOrigin()}/pago/demo/${id}`;
+const demoCheckout = (id: string) => appUrl(`/pago/demo/${id}`);
 
 export async function checkout(token: string) {
   const config = demoMode() ? null : provider();
@@ -64,7 +65,7 @@ export async function checkout(token: string) {
   if (!claim) throw new Problem('La barbería actualizó sus horarios. El apartado ya no está disponible.', 409);
   const attemptId = claim.current.attempt!.id;
   if (claim.url) return { url: claim.url, attemptId };
-  const returnUrl = `${appOrigin()}/pago/resultado?referencia=${attemptId}`;
+  const returnUrl = appUrl(`/pago/resultado?referencia=${attemptId}`);
   try {
     const data = config ? preferenceResponse.parse(await api('/checkout/preferences', {
       items: [{ id: claim.current.serviceId, title: claim.current.serviceName, quantity: 1, currency_id: 'MXN', unit_price: claim.current.requiredCents / 100 }],
@@ -72,7 +73,7 @@ export async function checkout(token: string) {
       back_urls: { success: returnUrl, pending: returnUrl, failure: returnUrl },
       ...(returnUrl.startsWith('https://') ? {
         auto_return: 'approved',
-        notification_url: `${appOrigin()}/api/mercado-pago/webhook?source_news=webhooks`,
+        notification_url: appUrl('/api/mercado-pago/webhook?source_news=webhooks'),
       } : {}),
       ...(claim.current.email ? { payer: { email: claim.current.email } } : {}),
       expires: true, expiration_date_from: claim.now.toISOString(), expiration_date_to: claim.current.expiresAt!.toISOString(),

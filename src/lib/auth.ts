@@ -1,7 +1,8 @@
 import { cookies, headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { cache } from 'react';
-import { authConfig, appOrigin, securitySecret } from './config';
+import { authConfig, securitySecret } from './config';
+import { isAppOrigin } from './app-url';
 import { db, rateLimitTable } from './db';
 import { createSession, hmac, sha256, verifySession } from './security';
 import { Problem } from './problem';
@@ -56,10 +57,9 @@ export async function endSession() {
 }
 
 export async function requireOrigin() {
-  const h = await headers();
-  const origin = h.get('origin');
-  const deployment = process.env.VERCEL_URL && `https://${process.env.VERCEL_URL}`;
-  if (!origin || (origin !== appOrigin() && origin !== deployment)) throw new Problem('La solicitud no es válida.', 403);
+  const origin = (await headers()).get('origin');
+  if (!origin || !isAppOrigin(origin)) throw new Problem('La solicitud no es válida.', 403);
+  return origin;
 }
 
 export async function limit(scope: string, maximum: number, seconds: number) {
