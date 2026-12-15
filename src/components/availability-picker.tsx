@@ -41,7 +41,7 @@ export function AvailabilityPicker({ options, today, lastDay, emptyMessage }: {
       <p aria-live="polite">{slot?.minute !== undefined
         ? <><strong>{service.name}</strong>{barber && <> · {service.barbers.find(person => person.id === barber)?.name}</>}
             <br/>{dateLabel(atLocal(slot.day, slot.minute))} · {formatMinute(slot.minute)}</>
-        : 'Selecciona una fecha y una hora para continuar.'}</p>
+        : ''}</p>
       {query ? <Link className="button" href={`/reservar?${query}`} prefetch={false}>Continuar a la reservación</Link>
         : <button className="button" type="button" disabled>Continuar a la reservación</button>}
     </div>

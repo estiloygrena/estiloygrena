@@ -2,14 +2,15 @@ import { db } from '@/lib/db';
 import { requireAdmin } from '@/lib/auth';
 import { defaults } from '@/lib/settings';
 import { AdminForm } from '@/components/admin-form';
-import { AdminHeading, Check, Field, MediaField, Select, TextArea, policyOptions, save } from '@/components/admin-fields';
+import { AdminHeading, Check, Field, Select, TextArea, policyOptions, save } from '@/components/admin-fields';
+import { Wordmark } from '@/components/public-shell';
 import { paymentAvailable } from '@/lib/config';
 import { demoMode } from '@/lib/demo-config';
 
 export const metadata = { title: 'Configuración' };
 export default async function SettingsPage() {
   await requireAdmin();
-  const config = await db().businessSettings.findUnique({ where: { id: 1 }, include: { logo: true } }) ?? { ...defaults, logo: null };
+  const config = await db().businessSettings.findUnique({ where: { id: 1 } }) ?? defaults;
   const online = paymentAvailable();
   const demo = demoMode();
   return <><AdminHeading title="Configuración" description="Información del negocio, reservaciones y políticas públicas."/>
@@ -54,7 +55,7 @@ export default async function SettingsPage() {
             <Field name="directions" label="Liga para llegar" value={config.directions} type="url" required/>
             <Field name="mapEmbed" label="Liga del mapa insertado" value={config.mapEmbed} type="url" required/>
             <TextArea name="description" label="Descripción" value={config.description} maxLength={180} required/>
-          </div><MediaField image={config.logo} logo/>{save()}
+          </div><Wordmark surface="light" alt="Logotipo del sitio"/>{save()}
         </div>
       </AdminForm>
     </details>

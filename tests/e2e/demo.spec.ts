@@ -2,20 +2,22 @@ import { expect, test, type Page, type TestInfo } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 import { resolve } from 'node:path';
 import axe from 'axe-core';
+import sharp from 'sharp';
 
-const widths = [320, 375, 390, 430, 768, 1024, 1280, 1440, 1920];
-const captures = [390, 768, 1280, 1440];
+const widths = [320, 360, 375, 390, 430, 768, 1024, 1066, 1280, 1440, 1920];
+const captures = [360, 390, 768, 1280, 1440];
 const sample = 'Corte de cabello';
 
 async function iconBounds(page: Page) {
-  return page.locator('.icon-button > svg:visible, .social-link > svg:visible, .photo-expand > svg:visible').evaluateAll(icons => {
+  return page.locator('.icon-button > svg:visible, .social-link > svg:visible, .photo-caption > svg:visible').evaluateAll(icons => {
     const bad: string[] = [];
     for (const icon of icons) {
       const box = icon.getBoundingClientRect();
       const parent = icon.parentElement!;
       const outer = parent.getBoundingClientRect();
-      if (box.width < 15 || box.height < 15 || box.x < outer.x + 2 || box.y < outer.y + 2 ||
-          box.right > outer.right - 2 || box.bottom > outer.bottom - 2) bad.push(parent.getAttribute('aria-label') ?? parent.className);
+      const inset = parent.classList.contains('photo-caption') ? 0 : 2;
+      if (box.width < 15 || box.height < 15 || box.x < outer.x + inset || box.y < outer.y + inset ||
+          box.right > outer.right - inset || box.bottom > outer.bottom - inset) bad.push(parent.getAttribute('aria-label') ?? parent.className);
     }
     return bad;
   });
@@ -37,13 +39,13 @@ async function shots(page: Page, info: TestInfo, name: string) {
 }
 
 for (const [route, file, heading] of [
-  ['/', 'inicio', 'Estilo y Greña'], ['/cortes', 'cortes', 'Cortes'], ['/cortes/wolfcut', 'wolfcut', 'Wolfcut'],
-  ['/servicios', 'servicios', 'Servicios'], ['/servicios/corte-de-cabello', 'servicio-corte', sample],
+  ['/', 'inicio', 'Estilo y Greña'], ['/cortes', 'cortes', 'Galería de cortes'], ['/cortes/wolfcut', 'wolfcut', 'Wolfcut'],
+  ['/servicios', 'servicios', 'Servicios y precios'], ['/servicios/corte-de-cabello', 'servicio-corte', sample],
   ['/servicios/tinte', 'servicio-tinte', 'Tinte'], ['/servicios/diseno-en-cabello', 'servicio-diseno', 'Diseño en cabello'],
-  ['/ubicacion', 'ubicacion', 'Ubicación'], ['/calendario', 'calendario', 'Disponibilidad'], ['/reservar', 'reservar', 'Reservar cita'],
+  ['/ubicacion', 'ubicacion', 'Ubicación y horarios'], ['/calendario', 'calendario', 'Calendario de citas'], ['/reservar', 'reservar', 'Reservar cita'],
   ['/privacidad', 'privacidad', 'Aviso de privacidad'], ['/terminos', 'terminos', 'Términos de reservación'],
 ] as const) {
-  test(`demo ${route} renders compact headings and intact icons at nine widths`, async ({ page, request }, info) => {
+  test(`demo ${route} renders compact headings and intact icons at ${widths.length} widths`, async ({ page, request }, info) => {
     const response = await page.goto(route);
     expect(response?.ok()).toBe(true);
     await expect(page.getByText('Vista previa local · datos y pagos de prueba')).toBeVisible();
@@ -63,12 +65,15 @@ for (const [route, file, heading] of [
       await expect(page.getByRole('link', { name: 'Continuar a la reservación' })).toHaveAttribute('href', /^\/reservar\?/);
     }
     if (route === '/') {
-      await expect(page.getByRole('link', { name: 'Consultar disponibilidad', exact: true })).toHaveAttribute('href', '/calendario');
-      await expect(page.getByRole('link', { name: 'Ver ubicación', exact: true })).toHaveAttribute('href', '/ubicacion');
-      await expect(page.getByRole('link', { name: 'Ver servicios', exact: true })).toHaveAttribute('href', '/servicios');
-      expect(await page.locator('.hero .collage').evaluate(el => getComputedStyle(el).gap)).toBe('0px');
-      expect(await page.locator('.hero .collage img').evaluateAll(images =>
-        new Set(images.map(img => new URL((img as HTMLImageElement).src).searchParams.get('url'))).size)).toBe(14);
+      await expect(page.locator('.hero').getByRole('link', { name: 'Ver horarios', exact: true })).toHaveAttribute('href', '/calendario');
+      await expect(page.getByRole('link', { name: 'Ver contacto', exact: true })).toHaveAttribute('href', '/ubicacion');
+      await expect(page.getByRole('link', { name: 'Ver todos los servicios', exact: true })).toHaveAttribute('href', '/servicios');
+      const wordmark = page.locator('.hero .brand-logo');
+      await expect(wordmark).toBeVisible();
+      await expect(wordmark).toHaveAttribute('src', /logo-white/);
+      await expect(page.locator('.hero a')).toHaveCount(1);
+      await expect(page.locator('.hero-panel')).toHaveCSS('background-color', 'rgb(0, 0, 0)');
+      await expect(page.locator('.hero-panel a')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
       expect((await (await request.get('/robots.txt')).text())).toContain('Disallow: /');
       expect((await (await request.get('/sitemap.xml')).text())).not.toContain('/servicios/tinte');
     }
@@ -77,7 +82,47 @@ for (const [route, file, heading] of [
       await page.evaluate(() => document.fonts.ready);
       expect(await page.evaluate(() => document.documentElement.scrollWidth), `overflow at ${width}px`).toBe(width);
       const size = await title.evaluate(node => parseFloat(getComputedStyle(node).fontSize));
-      expect(size).toBeLessThanOrEqual(route === '/' ? (width <= 600 ? 42 : 60) : 48);
+      expect(size).toBeLessThanOrEqual(48);
+      if (route === '/') {
+        const expectedCount = width <= 1000 ? 12 : 14;
+        const tiles = page.locator('.hero-grid .collage-tile img:visible');
+        await expect(tiles).toHaveCount(expectedCount);
+        const photos = await tiles.evaluateAll(images => images.map(img => {
+          const { width, height, top, bottom, right } = img.getBoundingClientRect();
+          return { url: new URL((img as HTMLImageElement).src).searchParams.get('url'), width: Math.round(width), height: Math.round(height), top, bottom, right };
+        }));
+        expect(new Set(photos.map(photo => photo.url)).size, `original photos at ${width}px`).toBe(expectedCount);
+        expect(new Set(photos.map(photo => `${photo.width}×${photo.height}`)).size).toBe(1);
+        const collage = await page.locator('.hero-grid').boundingBox();
+        const panel = await page.locator('.hero-panel').boundingBox();
+        expect(collage).toMatchObject({ x: 0, width });
+        if (!collage || !panel) throw new Error(`Hero layout is missing at ${width}px`);
+        const above = panel.y - collage.y;
+        const below = collage.y + collage.height - panel.y - panel.height;
+        expect(above).toBeCloseTo(below, 1);
+        expect(above).toBeGreaterThan(0);
+        expect(Math.min(...photos.map(photo => photo.top))).toBeCloseTo(collage.y, 1);
+        expect(Math.max(...photos.map(photo => photo.bottom))).toBeCloseTo(collage.y + collage.height, 1);
+        const [logo, copy, button] = await page.locator('.hero-panel img, .hero-panel p, .hero-panel a')
+          .evaluateAll(elements => elements.map(element => element.getBoundingClientRect().toJSON()));
+        expect(copy.left).toBeCloseTo(button.left, 1);
+        expect(button.top).toBeGreaterThan(copy.bottom);
+        expect(button.height).toBeGreaterThanOrEqual(44);
+        expect(panel.x).toBeGreaterThan(24);
+        if (width <= 680) {
+          expect(Math.abs(logo.left - copy.left)).toBeLessThan(2);
+          expect(logo.bottom).toBeLessThan(copy.top);
+          expect(panel.x + panel.width).toBeLessThanOrEqual(width * .75);
+          expect(panel.x).toBeLessThan(width * .15);
+          expect(panel.height).toBeGreaterThan(panel.width * 1.15);
+        } else {
+          expect(logo.right).toBeLessThan(copy.left);
+          expect(logo.top + logo.height / 2).toBeCloseTo(panel.y + panel.height / 2, 1);
+          expect(panel.width).toBeGreaterThan(panel.height * 2);
+          const panelRight = panel.x + panel.width;
+          expect(photos.some(photo => Math.abs(photo.right - panelRight) < 0.1)).toBe(true);
+        }
+      }
       expect(await iconBounds(page)).toEqual([]);
       if (captures.includes(width)) {
         await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
@@ -88,6 +133,18 @@ for (const [route, file, heading] of [
           }
         }
       }
+    }
+    if (route === '/') {
+      await page.setViewportSize({ width: 390, height: 844 });
+      const gallery = page.locator('.home-portfolio');
+      await gallery.getByRole('button', { name: 'Ver todas las fotos' }).click();
+      await expect(gallery.locator('.portfolio-photo')).toHaveCount(14);
+      await page.locator('.hero').getByRole('link', { name: 'Ver horarios', exact: true }).click();
+      await expect(page).toHaveURL('/calendario');
+      await chooseTime(page);
+      await page.getByRole('link', { name: 'Continuar a la reservación' }).click();
+      await expect(page).toHaveURL(/\/reservar\?/);
+      await expect(page.getByRole('heading', { level: 1, name: 'Reservar cita' })).toBeVisible();
     }
   });
 }
@@ -210,7 +267,8 @@ test('admin can inspect appointments, reconcile demo payments and upload a local
   await page.getByRole('button', { name: 'Conciliar pago de prueba' }).first().click();
   await expect(page.getByText('Conciliación de prueba completada.')).toBeVisible();
   await page.goto('/admin/galeria');
-  await page.locator('input[type=file][multiple]').setInputFiles(resolve('public/images/cortes/corte-001.jpeg'));
+  const originalPath = resolve('public/images/cortes/corte-001.jpeg');
+  await page.locator('input[type=file][multiple]').setInputFiles(originalPath);
   const label = `Imagen de prueba ${randomUUID().slice(0, 6)}`;
   await page.getByLabel('Texto alternativo de corte-001.jpeg').fill(label);
   await page.getByRole('button', { name: 'Subir fotos' }).click();
@@ -222,6 +280,16 @@ test('admin can inspect appointments, reconcile demo payments and upload a local
   const url = new URL((await image.getAttribute('src'))!, page.url());
   const local = url.searchParams.get('url')!;
   expect(local).toMatch(/^\/api\/demo\/media\//);
-  expect((await request.get(local)).headers()['content-type']).toBe('image/webp');
+  const stored = await request.get(local);
+  expect(stored.ok()).toBe(true);
+  expect(stored.headers()['content-type']).toBe('image/webp');
+  const [originalPixels, storedPixels] = await Promise.all([
+    sharp(originalPath).resize(64).raw().toBuffer(),
+    sharp(await stored.body()).resize(64).raw().toBuffer(),
+  ]);
+  expect(storedPixels.length).toBe(originalPixels.length);
+  let difference = 0;
+  for (const [index, channel] of originalPixels.entries()) difference += Math.abs(channel - storedPixels[index]);
+  expect(difference / originalPixels.length).toBeLessThan(6);
   await shots(page, info, 'admin-galeria');
 });

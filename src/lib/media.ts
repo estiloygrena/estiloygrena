@@ -25,7 +25,7 @@ export async function prepareImage(buffer: Buffer) {
       throw new Problem('La foto excede las dimensiones permitidas o contiene animación.');
     }
     return image.rotate().resize({ width: 1800, height: 1800, fit: 'inside', withoutEnlargement: true })
-      .grayscale().webp({ quality: 82 }).toBuffer({ resolveWithObject: true }).catch(() => {
+      .webp({ quality: 82 }).toBuffer({ resolveWithObject: true }).catch(() => {
         throw new Problem('No pudimos leer la foto.');
       });
   } catch (error) {

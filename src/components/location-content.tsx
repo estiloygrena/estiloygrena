@@ -25,7 +25,7 @@ export function LocationContent({ settings, hours }: Pick<Catalog, 'settings' | 
     </div>
     <LocationMap settings={settings}/>
     <div className="location-contact">
-      <section className="location-hours"><h2>Horario</h2><BusinessHours hours={hours}/></section>
+      <section className="location-hours"><h2>Horario de atención</h2><BusinessHours hours={hours}/></section>
       <section className="location-social"><h2>Contacto</h2><SocialLinks info={settings} labels/></section>
     </div>
   </div>;
@@ -35,9 +35,9 @@ export function LocationPreview({ settings, hours }: Pick<Catalog, 'settings' | 
   return <div className="home-location-grid">
     <div className="location-preview">
       <address>{settings.address}</address>
-      <div className="actions"><Link className="button" href="/ubicacion">Ver ubicación</Link><Directions href={settings.directions}/></div>
+      <div className="actions"><Link className="button" href="/ubicacion">Ver contacto</Link><Directions href={settings.directions}/></div>
     </div>
     <LocationMap settings={settings}/>
-    {hours.length > 0 && <section className="location-hours"><h3>Horario</h3><BusinessHours hours={hours}/></section>}
+    {hours.length > 0 && <section className="location-hours"><h3>Horario de atención</h3><BusinessHours hours={hours}/></section>}
   </div>;
 }

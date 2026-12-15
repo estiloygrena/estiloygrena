@@ -1,3 +1,4 @@
 import { Policy } from '@/components/policy';
-export const metadata = { title: 'Términos de reservación', alternates: { canonical: '/terminos' } };
+import { pageMetadata } from '@/lib/public-metadata';
+export const metadata = pageMetadata('Términos de reservación', 'Condiciones de pago, cambios de horario y cancelación de citas en Estilo y Greña.', '/terminos');
 export default function Terms() { return <Policy kind="terms"/>; }

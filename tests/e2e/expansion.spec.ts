@@ -7,12 +7,12 @@ const captures = [390, 768, 1280, 1440];
 
 for (const [route, name, artifact] of [
   ['/', 'Estilo y Greña', 'inicio'],
-  ['/cortes', 'Cortes', 'cortes'],
+  ['/cortes', 'Galería de cortes', 'cortes'],
   ['/cortes/wolfcut', 'Wolfcut', 'corte-wolfcut'],
-  ['/servicios', 'Servicios', 'servicios'],
+  ['/servicios', 'Servicios y precios', 'servicios'],
   ['/servicios/corte-de-prueba', 'Corte de prueba', 'servicio-detalle'],
-  ['/ubicacion', 'Ubicación', 'ubicacion'],
-  ['/calendario', 'Disponibilidad', 'calendario'],
+  ['/ubicacion', 'Ubicación y horarios', 'ubicacion'],
+  ['/calendario', 'Calendario de citas', 'calendario'],
   ['/reservar', 'Reservar cita', 'reservar'],
   ['/privacidad', 'Aviso de privacidad', 'privacidad'],
   ['/terminos', 'Términos de reservación', 'terminos'],

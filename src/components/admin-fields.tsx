@@ -33,12 +33,11 @@ export function HourSelect({ value = 600, interval = 60 }: { value?: number; int
 }
 export const save = (label = 'Guardar cambios') => <div><button className="button" type="submit">{label}</button></div>;
 
-export function MediaField({ image, logo }: { image?: { url: string } | null; logo?: boolean }) {
-  const name = logo ? 'logo' : 'image';
+export function MediaField({ image }: { image?: { url: string } | null }) {
   return <div className="stack">
-    {image && <Image src={image.url} alt={logo ? 'Logotipo actual' : 'Foto actual'} width={116} height={87} className="admin-thumb"/>}
-    <label className="field">{logo ? 'Logotipo' : 'Fotografía'}<input type="file" name={name} accept="image/jpeg,image/png,image/webp"/></label>
-    {image && <Check name={logo ? 'removeLogo' : 'removeImage'} label={logo ? 'Quitar logotipo actual' : 'Quitar foto actual'}/>}
+    {image && <Image src={image.url} alt="Foto actual" width={116} height={87} className="admin-thumb"/>}
+    <label className="field">Fotografía<input type="file" name="image" accept="image/jpeg,image/png,image/webp"/></label>
+    {image && <Check name="removeImage" label="Quitar foto actual"/>}
   </div>;
 }
 

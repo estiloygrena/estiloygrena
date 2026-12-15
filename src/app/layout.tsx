@@ -9,9 +9,9 @@ import { demoMode } from '@/lib/demo-config';
 import { appOrigin } from '@/lib/app-url';
 
 const origin = appOrigin();
-const editorial = localFont({
-  src: '../../node_modules/@fontsource/instrument-serif/files/instrument-serif-latin-400-italic.woff2',
-  style: 'italic', weight: '400', variable: '--font-editorial', display: 'swap', adjustFontFallback: 'Times New Roman',
+const archivo = localFont({
+  src: '../../node_modules/@fontsource-variable/archivo/files/archivo-latin-standard-normal.woff2',
+  weight: '100 900', variable: '--font-archivo', display: 'swap',
 });
 export const metadata: Metadata = {
   metadataBase: new URL(origin),
@@ -23,7 +23,7 @@ export const metadata: Metadata = {
 };
 export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   await headers(); // Next applies the per-request CSP nonce to bootstrapping scripts.
-  return <html lang="es-MX" data-scroll-behavior="smooth" className={`${GeistSans.variable} ${editorial.variable}`}><body>
+  return <html lang="es-MX" data-scroll-behavior="smooth" className={`${GeistSans.variable} ${archivo.variable}`}><body>
     <a href="#contenido" className="skip">Ir al contenido</a>
     {demoMode() && <aside className="preview-note">Vista previa local · datos y pagos de prueba</aside>}
     {children}

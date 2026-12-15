@@ -140,13 +140,15 @@ describe('security and media', () => {
     expect(verifyWebhook(secret, header, 'r-123', '32', Number(ts))).toBe(false);
     expect(verifyWebhook(secret, header, 'r-123', '31', Number(ts) + 50 * 3600_000)).toBe(false);
   });
-  it('decodes actual pixels and strips metadata before serving WebP', async () => {
+  it('preserves color and strips metadata before serving WebP', async () => {
     const source = await sharp({ create: { width: 14, height: 20, channels: 3, background: '#aa1100' } }).jpeg().withMetadata().toBuffer();
     const result = await prepareImage(source);
     const image = await sharp(result.data).metadata();
     expect(image.format).toBe('webp');
     expect(image.exif).toBeUndefined();
     expect(image.width).toBe(14);
+    const [red, green, blue] = await sharp(result.data).raw().toBuffer();
+    expect(red - Math.max(green, blue)).toBeGreaterThan(100);
     await expect(prepareImage(Buffer.from('<svg/>'))).rejects.toThrow('JPEG, PNG o WebP');
     await expect(prepareImage(Buffer.from([0xff, 0xd8, 0xff, 0, 0]))).rejects.toThrow('leer');
   });

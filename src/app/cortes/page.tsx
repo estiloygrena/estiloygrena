@@ -1,12 +1,13 @@
 import Link from 'next/link';
+import { Plus } from 'lucide-react';
 import { publicContent } from '@/lib/settings';
 import { haircutCover } from '@/lib/catalog';
 import { pageMetadata } from '@/lib/public-metadata';
 import { CoverPhoto, StyleLinks } from '@/components/catalog-content';
-import { PageHeading, SitePage } from '@/components/site-page';
+import { SitePage } from '@/components/site-page';
 import { Gallery } from '@/components/gallery';
 
-export const metadata = pageMetadata('Cortes', 'Estilos y portafolio de cortes de Estilo y Greña en Guadalupe, Nuevo León.', '/cortes');
+export const metadata = pageMetadata('Galería de cortes', 'Fotos de cortes y estilos de Estilo y Greña en Guadalupe, Nuevo León.', '/cortes');
 
 export default async function Haircuts() {
   const { haircuts, photos, settings } = await publicContent();
@@ -17,18 +18,23 @@ export default async function Haircuts() {
   const textOnly = haircuts.filter(style => !illustrated.some(item => item.style.id === style.id));
   const portfolio = photos.filter(photo => photo.portfolio);
   return <SitePage>
-    <PageHeading title="Cortes" description="Cortes alternativos y texturizados."/>
+    <div className="site-width catalog-portfolio">
+      <header className="lookbook-heading">
+        <h1>Galería de cortes</h1>
+        {textOnly.length > 0 && <details className="style-directory" open={!portfolio.length && !illustrated.length}>
+          <summary>Estilos de corte <Plus size={18} aria-hidden="true"/></summary>
+          <StyleLinks styles={textOnly}/>
+        </details>}
+      </header>
+      {portfolio.length > 0 && <Gallery photos={portfolio} initiallyExpanded/>}
+    </div>
     {illustrated.length > 0 && <section className="site-width catalog-section" aria-label="Estilos con fotografía">
       <div className="haircut-grid">{illustrated.map(({ style, cover }) => <article key={style.id}>
         <Link href={`/cortes/${style.slug}`}>
-          <CoverPhoto photo={cover}/><h2>{style.name}</h2>
+          <CoverPhoto photo={cover} sizes="(max-width: 700px) 45vw, (max-width: 1600px) 30vw, 480px"/><h2>{style.name}</h2>
         </Link>
         {style.description && <p>{style.description}</p>}
       </article>)}</div>
-    </section>}
-    {textOnly.length > 0 && <section className="site-width catalog-section"><h2>Estilos</h2><StyleLinks styles={textOnly}/></section>}
-    {portfolio.length > 0 && <section className="portfolio-section catalog-portfolio">
-      <div className="site-width"><h2>Portafolio</h2><Gallery photos={portfolio} initiallyExpanded/></div>
     </section>}
     {!haircuts.length && !portfolio.length && <div className="site-width catalog-section"><a href={settings.instagram} className="text-link" target="_blank" rel="noopener noreferrer">Ver cortes en Instagram</a></div>}
   </SitePage>;

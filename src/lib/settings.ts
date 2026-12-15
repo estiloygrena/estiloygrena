@@ -1,7 +1,7 @@
 import { unstable_cache } from 'next/cache';
 import { connection } from 'next/server';
 import { cache } from 'react';
-import { brand, businessHours, collageOrder, initialPhotos, specialties } from './brand';
+import { brand, businessHours, initialPhotos, originalCollage, specialties } from './brand';
 import { db, type Db } from './db';
 import { sha256 } from './security';
 import { catalogOrder, haircutCatalog, photoFromGallery, serviceCatalog, type CatalogHaircut, type CatalogService } from './catalog';
@@ -29,9 +29,8 @@ export async function operationalSettings(tx: Db = db()) {
   return config;
 }
 
-const originals = collageOrder.map(id => initialPhotos[id - 1]);
-const baseline = { settings: { ...defaults, logo: null }, hours: businessHours, services: [] as CatalogService[],
-  haircuts: [] as CatalogHaircut[], photos: initialPhotos, collage: originals };
+const baseline = { settings: defaults, hours: businessHours, services: [] as CatalogService[],
+  haircuts: [] as CatalogHaircut[], photos: initialPhotos, collage: originalCollage };
 const standaloneHaircuts: CatalogHaircut[] = specialties.map((name, position) => ({
   id: slugFromName(name), slug: slugFromName(name), name, position, active: true, featured: false,
   description: '', details: '', coverId: null, cover: null, gallery: [], services: [], related: [],
@@ -39,14 +38,14 @@ const standaloneHaircuts: CatalogHaircut[] = specialties.map((name, position) =>
 }));
 async function readPublicContent() {
   const [configured, hours, services, haircuts, gallery] = await Promise.all([
-    db().businessSettings.findUnique({ where: { id: 1 }, include: { logo: true } }),
+    db().businessSettings.findUnique({ where: { id: 1 } }),
     db().businessHours.findMany({ orderBy: [{ weekday: 'asc' }, { startMinute: 'asc' }] }),
     db().service.findMany({ where: { active: true }, orderBy: [...catalogOrder], include: serviceCatalog }),
     db().haircutStyle.findMany({ where: { active: true }, orderBy: [...catalogOrder], include: haircutCatalog }),
     db().galleryImage.findMany({ orderBy: [{ featured: 'desc' }, { position: 'asc' }, { id: 'asc' }], include: { asset: true } }),
   ]);
   const photos = gallery.length ? gallery.flatMap(row => photoFromGallery(row) ?? []) : initialPhotos;
-  const collage = originals.map(photo => {
+  const collage = originalCollage.map(photo => {
     const focal = gallery.find(item => item.localPath === photo.src && item.active && item.collage);
     return focal ? { ...photo, x: focal.focalX, y: focal.focalY } : photo;
   });
@@ -60,7 +59,7 @@ export const publicContent = cache(async () => {
     ? { ...baseline, services: demoServices, haircuts: demoHaircuts(standaloneHaircuts) }
     : { ...baseline, haircuts: standaloneHaircuts };
   try {
-    return await unstable_cache(readPublicContent, ['eg-public-content-v8', configuredSchema(), sha256(process.env.DATABASE_URL)],
+    return await unstable_cache(readPublicContent, ['eg-public-content-v11', configuredSchema(), sha256(process.env.DATABASE_URL)],
       { tags: ['public-content'], revalidate: 60 })();
   } catch (error) {
     reportOperation('catalog.read', error);

@@ -10,7 +10,7 @@ import { demoMode } from '@/lib/demo-config';
 export default async function Login() {
   if (await getAdmin()) redirect('/admin');
   return <main id="contenido" className="login-wrap"><section className="login-panel">
-    <Link href="/" className="brand-link"><Wordmark name="Estilo y Greña"/></Link>
+    <Link href="/" className="brand-link"><Wordmark surface="light"/></Link>
     <h1>Administración</h1>
     {demoMode() && !process.env.DATABASE_URL ? <p>Inicia la vista previa con su base de datos local para probar la administración.</p> : <AdminForm action={login}>
       <div className="stack">

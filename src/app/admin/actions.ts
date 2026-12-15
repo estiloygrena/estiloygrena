@@ -182,8 +182,6 @@ function externalLink(data: FormData, field: string, hosts: string[], path?: str
 
 async function saveBusiness(data: FormData, actor: string) {
   const group = z.enum(['identity','booking','policies']).parse(data.get('group'));
-  const file = fileFrom(data, 'logo');
-  const logo = file ? await upload(file) : null;
   await serialized(async (tx, now) => {
     const current = await settings(tx);
     const values = group === 'identity' ? {
@@ -193,7 +191,6 @@ async function saveBusiness(data: FormData, actor: string) {
       tiktok: externalLink(data, 'tiktok', ['www.tiktok.com','tiktok.com']),
       mapEmbed: externalLink(data, 'mapEmbed', ['www.google.com'], '/maps/embed'),
       directions: externalLink(data, 'directions', ['www.google.com','maps.google.com','maps.app.goo.gl']),
-      logoId: logo?.id ?? (checked(data, 'removeLogo') ? null : undefined),
     } : group === 'policies' ? {
       privacy: short(data, 'privacy', 12_000, 25), terms: short(data, 'terms', 12_000, 25),
       paidCancellation: short(data, 'paidCancellation', 450, 15),

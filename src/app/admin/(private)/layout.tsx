@@ -7,7 +7,7 @@ import { Wordmark } from '@/components/public-shell';
 export default async function PrivateLayout({ children }: { children: React.ReactNode }) {
   await requireAdmin();
   return <div className="admin-shell">
-    <header className="admin-top"><Link href="/admin" className="brand-link"><Wordmark name="Estilo y Greña"/></Link>
+    <header className="admin-top"><Link href="/admin" className="brand-link"><Wordmark surface="light"/></Link>
       <div className="actions"><Link href="/" className="text-link site-jump">Ver sitio</Link>
         <form action={logout}><button type="submit" className="button button-outline button-small">Cerrar sesión</button></form></div>
     </header>

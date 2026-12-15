@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { ArrowRight } from 'lucide-react';
 import { money } from '@/lib/dates';
 import { whatsapp, type Photo } from '@/lib/brand';
 import { catalogPhotos, haircutCover, serviceCover, type CatalogHaircut, type CatalogService } from '@/lib/catalog';
@@ -6,9 +7,11 @@ import { MediaImage } from './media-image';
 import { Gallery } from './gallery';
 import { PageHeading } from './site-page';
 
-export function CoverPhoto({ photo, className = 'catalog-cover' }: { photo: Photo; className?: string }) {
+export function CoverPhoto({ photo, className = 'catalog-cover', sizes = '(max-width: 700px) 92vw, (max-width: 1500px) 47vw, 700px' }: {
+  photo: Photo; className?: string; sizes?: string;
+}) {
   return <figure className={className}>
-    <MediaImage src={photo.src} alt={photo.alt} fallback={photo.fallback} fill sizes="(max-width: 720px) 95vw, (max-width: 1200px) 47vw, 640px"
+    <MediaImage src={photo.src} alt={photo.alt} fallback={photo.fallback} fill sizes={sizes}
       style={{ objectPosition: `${photo.x}% ${photo.y}%` }} unavailable={<span className="photo-unavailable">Foto no disponible</span>}/>
   </figure>;
 }
@@ -20,24 +23,36 @@ export function StyleLinks({ styles }: { styles: CatalogHaircut[] }) {
 }
 
 export function ServiceFacts({ service }: { service: CatalogService }) {
-  if (service.consultationOnly) return <p className="service-facts">Por consulta</p>;
+  if (service.consultationOnly) return <p className="service-facts">Precio por cotizar</p>;
   if (service.priceCents === null) return null;
-  return <p className="service-facts">{money(service.priceCents)} MXN <span aria-hidden="true">·</span> {service.durationMinutes} min</p>;
+  return <p className="service-facts"><span>{money(service.priceCents).replace(/\.00$/, '')} <small>MXN</small></span>
+    <span className="duration">{service.durationMinutes} min</span>
+  </p>;
 }
 
 export function ServiceList({ services, level = 'h3' }: { services: CatalogService[]; level?: 'h2' | 'h3' }) {
   const Heading = level;
   return <div className="editorial-services">
-    {services.map(service => {
-      const cover = serviceCover(service);
-      return <article className="editorial-service" key={service.id}>
-        {cover && <CoverPhoto className="editorial-service-image" photo={cover}/>}
-        <div><Heading><Link href={`/servicios/${service.slug}`}>{service.name}</Link></Heading>
-          {service.description && <p>{service.description}</p>}
-        </div>
-        <ServiceFacts service={service}/>
-      </article>;
-    })}
+    {services.map(service => <article className="editorial-service" key={service.id}>
+      <Heading><Link href={`/servicios/${service.slug}`}>{service.name}</Link></Heading>
+      <ServiceFacts service={service}/>
+      {service.description && <p className="service-description">{service.description}</p>}
+    </article>)}
+  </div>;
+}
+
+export function ServiceMenu({ services, preview = false }: { services: CatalogService[]; preview?: boolean }) {
+  const Heading = preview ? 'h2' : 'h1';
+  const cover = services.map(serviceCover).find(Boolean);
+  return <div className="site-width service-menu">
+    {cover && <CoverPhoto className="menu-portrait" photo={cover} sizes="(max-width: 740px) 0px, (max-width: 1320px) 36vw, 480px"/>}
+    <div className="menu-copy">
+      <Heading>Servicios y precios</Heading>
+      <ServiceList services={services} level={preview ? 'h3' : 'h2'}/>
+      {preview
+        ? <Link className="more-link" href="/servicios">Ver todos los servicios <ArrowRight size={18} aria-hidden="true"/></Link>
+        : <Link className="button" href="/calendario">Ver horarios <ArrowRight size={18} aria-hidden="true"/></Link>}
+    </div>
   </div>;
 }
 
@@ -48,7 +63,7 @@ function Description({ text }: { text: string }) {
 function PhotoCollection({ photos, name }: { photos: Photo[]; name: string }) {
   if (!photos.length) return null;
   return <section className="catalog-photos" aria-label={`Fotografías de ${name}`}>
-    {photos.length === 1 ? <CoverPhoto photo={photos[0]}/> : <Gallery photos={photos} initiallyExpanded/>}
+    {photos.length === 1 ? <CoverPhoto photo={photos[0]}/> : <Gallery photos={photos} initiallyExpanded sizes="(max-width: 700px) 45vw, (max-width: 1580px) 24vw, 360px"/>}
   </section>;
 }
 
@@ -92,9 +107,9 @@ export function ServiceDetail({ service, styles, phone, canBook = false, preview
           <li key={barber.id}>{barber.name}</li>)}</ul></section>}
         {!preview && <div className="actions">
           {service.consultationOnly
-            ? <a className="button button-outline" href={whatsapp(phone, `Hola, quisiera información sobre ${service.name}.`)}>Consultar por WhatsApp</a>
+            ? <a className="button button-outline" href={whatsapp(phone, `Hola, quisiera cotizar el servicio ${service.name}.`)}>Pedir cotización por WhatsApp</a>
             : canBook ? <Link className="button" href={`/reservar?servicio=${service.id}`}>Reservar cita</Link>
-            : <Link className="text-link" href="/calendario">Consultar disponibilidad</Link>}
+            : <Link className="text-link" href="/calendario">Ver horarios</Link>}
         </div>}
       </div>
     </div>

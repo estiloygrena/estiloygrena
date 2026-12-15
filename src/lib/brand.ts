@@ -1,6 +1,6 @@
 export const brand = {
   name: 'Estilo y Greña',
-  description: 'Cortes alternativos y texturizados en Guadalupe, N.L.',
+  description: 'Barbería en Guadalupe, Nuevo León. Consulta los servicios, precios y horarios para reservar.',
   address: 'Gral. Plutarco Elías Calles 3216, Riberas del Río, 67160 Guadalupe, Nuevo León, México.',
   phone: '+528112280184',
   instagram: 'https://www.instagram.com/estiloygrena/',
@@ -46,4 +46,8 @@ export const initialPhotos: Photo[] = photoDetails.map(([alt, x, y], index) => {
   const id = String(index + 1).padStart(3, '0');
   return { id, src: `/images/cortes/corte-${id}.jpeg`, alt, x, y, portfolio: true, collage: true };
 });
-export const collageOrder = [3, 8, 7, 13, 6, 10, 12, 4, 9, 2, 5, 14, 11, 1];
+const collageFraming: [id: number, x: number, y: number][] = [
+  [3, 50, 28], [8, 47, 40], [7, 54, 42], [13, 51, 30], [6, 54, 39], [10, 51, 40], [12, 52, 36],
+  [4, 42, 34], [9, 47, 35], [2, 53, 38], [5, 50, 36], [14, 53, 34], [11, 52, 38], [1, 48, 22],
+];
+export const originalCollage = collageFraming.map(([id, x, y]) => ({ ...initialPhotos[id - 1], x, y }));

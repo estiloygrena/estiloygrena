@@ -5,22 +5,27 @@ import { resolve } from 'node:path';
 import { hmac } from '../../src/lib/security';
 import { addDays, dayKey } from '../../src/lib/dates';
 
-const widths = [320,375,390,430,768,1024,1280,1440,1920];
+const widths = [320,360,375,390,430,768,1024,1066,1280,1440,1920];
 const visuals = [390,768,1280,1440];
 const origin = 'http://localhost:3100';
 const hasDb = Boolean(process.env.PLAYWRIGHT_DATABASE_URL);
 const label = `Prueba ${randomUUID().slice(0, 7)}`;
 const localDay = dayKey();
 
-test('public photography and navigation at all nine widths', async ({ page }, info) => {
+test(`public photography and navigation at ${widths.length} widths`, async ({ page }, info) => {
   const errors: string[] = [];
   page.on('pageerror', error => errors.push(error.message));
   for (const width of widths) {
     await page.setViewportSize({ width, height: width < 700 ? 840 : 1024 });
     await page.goto('/');
     await expect(page.getByRole('heading', { level: 1, name: 'Estilo y Greña' })).toBeVisible();
-    expect(await page.locator('.hero .collage img').evaluateAll(images => new Set(images.map(i => new URL((i as HTMLImageElement).currentSrc || (i as HTMLImageElement).src).searchParams.get('url'))).size)).toBe(14);
-    expect(await page.locator('.hero .collage').evaluate(element => getComputedStyle(element).gap)).toBe('0px');
+    const collage = page.locator('.hero-grid');
+    const tiles = collage.locator('.collage-tile img:visible');
+    const expectedCount = width <= 1000 ? 12 : 14;
+    await expect(tiles).toHaveCount(expectedCount);
+    const photos = await tiles.evaluateAll(images =>
+      new Set(images.map(img => new URL((img as HTMLImageElement).src).searchParams.get('url'))).size);
+    expect(photos).toBe(expectedCount);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
     if (visuals.includes(width)) {
       await page.evaluate(() => document.fonts.ready);
@@ -241,8 +246,9 @@ test('admin login, catalog, hours, manual bookings, local gallery and logout', a
   await expect(photo.getByRole('status')).toContainText('Cambios guardados');
   const publicSite = await page.context().newPage();
   await publicSite.goto('/');
-  await expect(publicSite.locator('.hero .collage img[src*="corte-014"]')).toHaveCount(1);
-  expect(await publicSite.locator('.hero .collage img').evaluateAll(images => new Set(images.map(i => new URL((i as HTMLImageElement).src).searchParams.get('url'))).size)).toBe(14);
+  const collage = publicSite.locator('.hero-grid .collage-tile');
+  await expect(collage.locator('img[src*="corte-014"]')).toHaveCount(1);
+  expect(await collage.locator('img').evaluateAll(images => new Set(images.map(i => new URL((i as HTMLImageElement).src).searchParams.get('url'))).size)).toBe(14);
   await publicSite.close();
   const oldSession = (await page.context().cookies()).find(item => item.name.endsWith('eg-admin'));
   expect(oldSession).toBeDefined();

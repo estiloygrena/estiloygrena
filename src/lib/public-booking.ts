@@ -31,9 +31,9 @@ function bookingOptions(services: BookableService[], settings: BookingSettings):
 }
 
 export const bookingNotice = {
-  paused: 'Las reservaciones en línea están cerradas por ahora.',
-  empty: 'Por ahora no hay servicios disponibles para reservar.',
-  unavailable: 'No pudimos consultar la agenda en este momento. Intenta de nuevo más tarde.',
+  paused: 'Por ahora no aceptamos citas en línea.',
+  empty: 'No hay servicios disponibles para reservar en línea.',
+  unavailable: 'No se pudieron cargar los horarios. Intenta de nuevo más tarde.',
   demo: 'La agenda de prueba requiere la base de datos local.',
 } as const;
 

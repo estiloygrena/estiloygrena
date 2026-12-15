@@ -4,8 +4,9 @@ import { BookingFlow } from '@/components/booking-flow';
 import { FlowPage } from '@/components/flow-page';
 import { bookingNotice, bookingPreset, publicBooking } from '@/lib/public-booking';
 import { demoMode } from '@/lib/demo-config';
+import { pageMetadata } from '@/lib/public-metadata';
 
-export const metadata = { title: 'Reservar cita', alternates: { canonical: '/reservar' } };
+export const metadata = pageMetadata('Reservar cita', 'Elige un servicio, un horario y una forma de pago para reservar en Estilo y Greña.', '/reservar');
 
 export default async function Booking({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const [booking, query] = await Promise.all([publicBooking(), searchParams]);
@@ -16,6 +17,6 @@ export default async function Booking({ searchParams }: { searchParams: Promise<
       lastDay={addDays(today, booking.settings.bookingHorizon)} cancellation={booking.settings.cancellationMinutes}
       paidCancellation={booking.settings.paidCancellation} demo={demoMode()}/>
       : <><p className="lead">{bookingNotice[booking.status]}</p>
-        <div className="actions"><Link className="button" href="/servicios">Ver servicios</Link><Link className="text-link" href="/ubicacion">Ver ubicación y contacto</Link></div></>}
+        <div className="actions"><Link className="button" href="/servicios">Ver servicios y precios</Link><Link className="text-link" href="/ubicacion">Ver ubicación y contacto</Link></div></>}
   </FlowPage>;
 }
