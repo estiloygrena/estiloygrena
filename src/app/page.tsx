@@ -1,3 +1,4 @@
+import { brand, postalAddress } from '@/lib/brand';
 import type { Metadata } from 'next';
 import { headers } from 'next/headers';
 import Link from 'next/link';
@@ -23,10 +24,11 @@ const list = new Intl.ListFormat('es-MX');
 export async function generateMetadata(): Promise<Metadata> {
   const { settings } = await publicContent();
   const title = `Cortes de cabello en Guadalupe, N.L. | ${settings.name}`;
+  const description = `${settings.description} ${settings.address}`;
   return {
-    title: { absolute: title }, description: settings.description, alternates: { canonical: '/' },
-    openGraph: { type: 'website', locale: 'es_MX', url: '/', title, siteName: settings.name, description: settings.description },
-    twitter: { card: 'summary_large_image', title, description: settings.description },
+    title: { absolute: title }, description, alternates: { canonical: '/' },
+    openGraph: { type: 'website', locale: 'es_MX', url: '/', title, siteName: settings.name, description },
+    twitter: { card: 'summary_large_image', title, description },
   };
 }
 
@@ -37,10 +39,7 @@ export default async function Home() {
   const schema = {
     '@context': 'https://schema.org', '@type': 'HairSalon', name: settings.name, description: settings.description,
     url: appOrigin(), telephone: settings.phone, sameAs: [settings.instagram, settings.tiktok], hasMap: settings.directions,
-    address: settings.address.startsWith('Gral. Plutarco Elías Calles 3216, Riberas del Río')
-      ? { '@type': 'PostalAddress', streetAddress: 'Gral. Plutarco Elías Calles 3216, Riberas del Río',
-        addressLocality: 'Guadalupe', addressRegion: 'Nuevo León', postalCode: '67160', addressCountry: 'MX' }
-      : { '@type': 'PostalAddress', streetAddress: settings.address, addressCountry: 'MX' },
+    address: settings.address === brand.address ? postalAddress : { '@type': 'PostalAddress', streetAddress: settings.address, addressCountry: 'MX' },
     image: appUrl('/images/cortes/corte-013.jpeg'),
     openingHoursSpecification: hours.map(hour => ({
       '@type': 'OpeningHoursSpecification', dayOfWeek: ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][hour.weekday],

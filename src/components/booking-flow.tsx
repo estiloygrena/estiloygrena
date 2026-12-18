@@ -18,8 +18,9 @@ function cancellationText(minutes: number) {
   return `Puedes cancelar hasta ${notice} antes de la cita.`;
 }
 
-export function BookingFlow({ options, preset, today, lastDay, cancellation, paidCancellation, demo }: {
-  options: BookingOption[]; preset: BookingPreset; today: string; lastDay: string; cancellation: number; paidCancellation: string; demo: boolean;
+export function BookingFlow({ options, preset, today, lastDay, cancellation, address, paidCancellation, demo }: {
+  options: BookingOption[]; preset: BookingPreset; today: string; lastDay: string; cancellation: number; address: string;
+  paidCancellation: string; demo: boolean;
 }) {
   const interactive = useSyncExternalStore(subscribeToHydration, () => true, () => false);
   const preferred = options.find(item => item.id === preset.serviceId);
@@ -121,6 +122,7 @@ export function BookingFlow({ options, preset, today, lastDay, cancellation, pai
           <div><dt>Servicio</dt><dd>{service.name} · {service.duration} min</dd></div>
           <div><dt>Barbero</dt><dd>{service.barbers.find(item => item.id === barber)?.name ?? 'Sin preferencia'}</dd></div>
           <div><dt>Fecha y hora</dt><dd>{dateLabel(atLocal(slot.day, slot.minute))} · {formatMinute(slot.minute)}</dd></div>
+          <div><dt>Dirección</dt><dd>{address}</dd></div>
           <div><dt>Contacto</dt><dd>{contact?.customerName} · {contact?.phone}</dd></div>
           <div><dt>Total</dt><dd>{money(service.price)} MXN</dd></div>
           {method === 'online' && <><div><dt>Pago en línea</dt><dd>{money(service.due)} MXN</dd></div><div><dt>Saldo en barbería</dt><dd>{money(service.price - service.due)} MXN</dd></div></>}

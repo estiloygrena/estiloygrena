@@ -56,6 +56,9 @@ for (const [route, file, heading] of [
       await expect(map).toHaveAttribute('src', /^https:\/\/www\.google\.com\/maps\/embed\?pb=/);
       await expect(map).toHaveAttribute('loading', 'lazy');
       await expect(page.getByRole('main').getByRole('link', { name: 'Abrir en Google Maps' })).toBeVisible();
+      await expect(map).toBeHidden();
+      await page.getByText('Ver mapa con el pin anterior', { exact: true }).click();
+      await expect(map).toBeVisible();
       await map.scrollIntoViewIfNeeded();
       const frame = await (await map.elementHandle())?.contentFrame();
       await frame?.waitForURL(/^https:\/\/www\.google\.com\/maps\/embed/, { waitUntil: 'load', timeout: 8_000 }).catch(() => {});

@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { randomInt, randomUUID } from 'node:crypto';
 import { writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
+import { brand } from '../../src/lib/brand';
 import { hmac } from '../../src/lib/security';
 import { addDays, dayKey } from '../../src/lib/dates';
 
@@ -79,6 +80,8 @@ test('shop booking, private calendar, changes, and cancellation', async ({ page 
     await page.screenshot({ path: info.outputPath(`calendario-${width}.png`), fullPage: true, animations: 'disabled' });
   }
   await review();
+  await expect(page.locator('.details-list')).toContainText(brand.address);
+  await expect(page.getByRole('radio', { name: 'Pagar en la barbería' })).toBeChecked();
   await page.setViewportSize({ width: 390, height: 844 });
   await page.screenshot({ path: info.outputPath('revision-movil.png'), fullPage: true, animations: 'disabled' });
   let managementHref: string | undefined;
@@ -89,11 +92,15 @@ test('shop booking, private calendar, changes, and cancellation', async ({ page 
   }, { times: 1 });
   await page.getByRole('button', { name: 'Confirmar cita' }).click();
   await expect(page.getByRole('heading', { name: 'Cita confirmada' })).toBeVisible();
+  await expect(page.locator('.details-list')).toContainText(brand.address);
+  await expect(page.getByRole('main').getByRole('link', { name: 'Cómo llegar' })).toHaveAttribute('href', brand.directions);
   const manageUrl = page.url();
   expect(new URL(manageUrl).origin).toBe(origin);
   expect(managementHref).toBe(manageUrl);
   const icsHref = await page.getByRole('link', { name: 'Agregar al calendario' }).getAttribute('href');
-  expect(await (await page.request.get(icsHref!)).text()).toContain('BEGIN:VEVENT');
+  const event = (await (await page.request.get(icsHref!)).text()).replaceAll('\r\n ', '');
+  expect(event).toContain('BEGIN:VEVENT');
+  expect(event).toContain(`LOCATION:${brand.address.replaceAll(',', '\\,')}\r\n`);
   expect((await page.request.get(`/reservacion/${'f'.repeat(64)}`)).status()).toBe(404);
   expect((await page.request.get(manageUrl)).headers()['cache-control']).toContain('no-store');
   await page.screenshot({ path: info.outputPath('confirmacion-movil.png'), fullPage: true, animations: 'disabled' });

@@ -1,13 +1,18 @@
+export const postalAddress = {
+  '@type': 'PostalAddress', streetAddress: 'Gral. Plutarco Elías Calles 312-2, La Fuente',
+  postalCode: '67154', addressLocality: 'Guadalupe', addressRegion: 'Nuevo León', addressCountry: 'MX',
+};
+const address = `${postalAddress.streetAddress}, ${postalAddress.postalCode} ${postalAddress.addressLocality}, N.L.`;
 export const brand = {
   name: 'Estilo y Greña',
   description: 'Barbería en Guadalupe, Nuevo León. Consulta los servicios, precios y horarios para reservar.',
-  address: 'Gral. Plutarco Elías Calles 3216, Riberas del Río, 67160 Guadalupe, Nuevo León, México.',
+  address,
   phone: '+528112280184',
   instagram: 'https://www.instagram.com/estiloygrena/',
   tiktok: 'https://www.tiktok.com/@estilo.y.grena',
-  directions: 'https://www.google.com/maps/dir/?api=1&destination=25.6838462,-100.2207976',
-  mapEmbed: 'https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d3595.621278120056!2d-100.2207976!3d25.6838462!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x8662eb00694a3979%3A0xd8a886bc1beafee7!2sEstilo%20y%20Gre%C3%B1a!5e0!3m2!1ses-419!2smx!4v1796595585631!5m2!1ses-419!2smx',
-  privacy: 'Estilo y Greña, con domicilio en Gral. Plutarco Elías Calles 3216, Riberas del Río, Guadalupe, N.L., utiliza tu nombre, teléfono, correo opcional y notas para gestionar tu cita y atender solicitudes relacionadas. Si pagas en línea, Mercado Pago procesa el cobro en su sitio y nos comunica el resultado.\n\nPuedes solicitar acceso, rectificación, cancelación, oposición o revocación de tu consentimiento por WhatsApp al +52 81 1228 0184. Indica tu solicitud y un medio para responderte. Consulta este aviso para conocer cambios.',
+  directions: 'https://www.google.com/maps/dir/?api=1&destination=25.6811505,-100.2388874',
+  mapEmbed: 'https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d3595.702631338661!2d-100.23888740000001!3d25.681150499999998!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x8662eb00694a3979%3A0xd8a886bc1beafee7!2sEstilo%20y%20Gre%C3%B1a!5e0!3m2!1ses-419!2smx!4v1797448067511!5m2!1ses-419!2smx',
+  privacy: `Estilo y Greña, con domicilio en ${address}, México, utiliza tu nombre, teléfono, correo opcional y notas para gestionar tu cita y atender solicitudes relacionadas. Si pagas en línea, Mercado Pago procesa el cobro en su sitio y nos comunica el resultado.\n\nPuedes solicitar acceso, rectificación, cancelación, oposición o revocación de tu consentimiento por WhatsApp al +52 81 1228 0184. Indica tu solicitud y un medio para responderte. Consulta este aviso para conocer cambios.`,
   terms: 'Antes de reservar verás el precio total, el importe a pagar en línea y el saldo pendiente, si aplica. Si eliges pagar en línea, el horario se aparta temporalmente y la cita se confirma cuando se acredita el pago.\n\nConsulta el enlace privado de tu cita para conocer el plazo de cancelación o cambio de horario. Si hiciste un pago en línea, contacta a la barbería para que revise si corresponde un reembolso.',
 };
 export const specialties = ['Wolfcut', 'Mullet', 'Shaggy', 'Modcut', 'Pixie', 'Bixie', 'Scene', 'Mohawk', 'Warrior cut'];

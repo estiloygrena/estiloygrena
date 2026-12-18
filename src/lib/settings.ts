@@ -59,7 +59,7 @@ export const publicContent = cache(async () => {
     ? { ...baseline, services: demoServices, haircuts: demoHaircuts(standaloneHaircuts) }
     : { ...baseline, haircuts: standaloneHaircuts };
   try {
-    return await unstable_cache(readPublicContent, ['eg-public-content-v11', configuredSchema(), sha256(process.env.DATABASE_URL)],
+    return await unstable_cache(readPublicContent, ['eg-public-content-v12-location', configuredSchema(), sha256(process.env.DATABASE_URL)],
       { tags: ['public-content'], revalidate: 60 })();
   } catch (error) {
     reportOperation('catalog.read', error);

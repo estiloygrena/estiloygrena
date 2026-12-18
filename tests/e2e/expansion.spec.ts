@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { brand } from '../../src/lib/brand';
 import { randomUUID } from 'node:crypto';
 
 const hasDb = Boolean(process.env.PLAYWRIGHT_DATABASE_URL);
@@ -28,9 +29,27 @@ for (const [route, name, artifact] of [
       await expect(page.locator('meta[property="og:title"]')).toHaveAttribute('content', name);
       await expect(page.locator('.catalog-photos')).toHaveCount(0);
     }
-    if (route === '/ubicacion') {
+    if (route === '/') {
+      const schema = JSON.parse(await page.locator('script[type="application/ld+json"]').textContent() ?? '{}');
+      expect(schema).toMatchObject({
+        '@type': 'HairSalon', hasMap: brand.directions,
+        address: { streetAddress: 'Gral. Plutarco Elías Calles 312-2, La Fuente', postalCode: '67154',
+          addressLocality: 'Guadalupe', addressRegion: 'Nuevo León', addressCountry: 'MX' },
+      });
+    }
+    if (route === '/privacidad') await expect(page.locator('main')).toContainText(brand.address);
+    if (route === '/' || route === '/ubicacion') {
+      await expect(page.locator('main address')).toHaveText(brand.address);
+      await expect(page.locator('footer address')).toHaveText(brand.address);
+      await expect(page.getByRole('link', { name: 'Abrir en Google Maps' })).toHaveAttribute('href', brand.directions);
+      await expect(page.getByRole('link', { name: 'Cómo llegar' })).toHaveAttribute('href', brand.directions);
+      await expect(page.locator('meta[name="description"]')).toHaveAttribute('content', /312-2, La Fuente, 67154 Guadalupe/);
       const map = page.getByTitle('Ubicación de Estilo y Greña');
       await expect(map).toHaveAttribute('loading', 'lazy');
+      await expect(map).toHaveAttribute('src', brand.mapEmbed);
+      await expect(map).toBeHidden();
+      await page.getByText('Ver mapa con el pin anterior', { exact: true }).click();
+      await expect(map).toBeVisible();
       await map.scrollIntoViewIfNeeded();
       const frame = await (await map.elementHandle())?.contentFrame();
       await frame?.waitForURL(/^https:\/\/www\.google\.com\/maps\/embed/, { waitUntil: 'load', timeout: 8_000 }).catch(() => {

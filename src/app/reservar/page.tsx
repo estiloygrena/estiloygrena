@@ -15,7 +15,7 @@ export default async function Booking({ searchParams }: { searchParams: Promise<
   return <FlowPage><h1>Reservar cita</h1>
     {booking.status === 'open' ? <BookingFlow key={JSON.stringify(preset)} options={booking.options} preset={preset} today={today}
       lastDay={addDays(today, booking.settings.bookingHorizon)} cancellation={booking.settings.cancellationMinutes}
-      paidCancellation={booking.settings.paidCancellation} demo={demoMode()}/>
+      address={booking.settings.address} paidCancellation={booking.settings.paidCancellation} demo={demoMode()}/>
       : <><p className="lead">{bookingNotice[booking.status]}</p>
         <div className="actions"><Link className="button" href="/servicios">Ver servicios y precios</Link><Link className="text-link" href="/ubicacion">Ver ubicación y contacto</Link></div></>}
   </FlowPage>;

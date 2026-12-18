@@ -84,7 +84,6 @@ async function run() {
         name: metadata.get('salonName')?.trim() || defaults.name,
         description: metadata.get('tagline')?.trim() || defaults.description, phone,
         instagram: safeUrl(metadata.get('instagramUrl'), defaults.instagram, ['www.instagram.com', 'instagram.com']),
-        directions: safeUrl(metadata.get('googleMapsUrl'), defaults.directions, ['www.google.com', 'maps.google.com', 'maps.app.goo.gl']),
       } });
       await tx.adminAuditLog.create({ data: { actor: 'migration', action: 'legacy.catalog.import' } });
       return `Imported ${services.length} services and linked ${pictures.length} existing photographs. Legacy tables remain in public.`;
