@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { randomInt, randomUUID } from 'node:crypto';
-import { writeFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { hmac } from '../../src/lib/security';
 import { addDays, dayKey } from '../../src/lib/dates';
@@ -63,10 +63,14 @@ async function chooseBooking(page: Page, service: string, name: string) {
     await page.getByRole('button', { name: 'Continuar', exact: true }).click();
     await page.getByRole('textbox', { name: 'Nombre' }).fill(name);
     await page.getByRole('textbox', { name: 'Teléfono' }).fill('8112345678');
+    if (service === 'Servicio con anticipo') await page.getByLabel(/Correo/).fill('synthetic@example.invalid');
+    const optIn = page.getByRole('checkbox', { name: /Quiero recibir por WhatsApp/ });
+    await expect(optIn).not.toBeChecked();
+    if (service === 'Corte de prueba') await optIn.check();
     await page.getByRole('button', { name: 'Revisar cita' }).click();
     await expect(page.getByRole('heading', { name: 'Revisa tu cita' })).toBeVisible();
     await page.getByRole('checkbox').check();
-    await expect(page.locator('.details-list')).toContainText('$420.00');
+    await expect(page.locator('.details-list')).toContainText(service === 'Corte de prueba' ? '$420.00' : '$350.00');
   };
 }
 
@@ -93,13 +97,20 @@ test('shop booking, private calendar, changes, and cancellation', async ({ page 
   expect(new URL(manageUrl).origin).toBe(origin);
   expect(managementHref).toBe(manageUrl);
   const icsHref = await page.getByRole('link', { name: 'Agregar al calendario' }).getAttribute('href');
-  expect(await (await page.request.get(icsHref!)).text()).toContain('BEGIN:VEVENT');
+  const event = (await (await page.request.get(icsHref!)).text()).replace(/\r\n /g, '');
+  expect(event).toContain('BEGIN:VEVENT');
+  expect(event).toContain('312-2');
+  expect(event).toMatch(/DTSTART:\d{8}T\d{6}Z/);
+  await expect(page.getByRole('link', { name: 'Google Calendar' })).toHaveAttribute('href', /America%2FMonterrey/);
+  await expect(page.getByRole('link', { name: 'Outlook' })).toHaveAttribute('href', /312-2/);
   expect((await page.request.get(`/reservacion/${'f'.repeat(64)}`)).status()).toBe(404);
   expect((await page.request.get(manageUrl)).headers()['cache-control']).toContain('no-store');
   await page.screenshot({ path: info.outputPath('confirmacion-movil.png'), fullPage: true, animations: 'disabled' });
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.screenshot({ path: info.outputPath('confirmacion-1440.png'), fullPage: true, animations: 'disabled' });
   await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole('button', { name: /Desactivar avisos/ }).click();
+  await expect(page.getByRole('status')).toContainText('Desactivaste');
   await page.getByText('Cambiar de horario', { exact: true }).click();
   const days = page.getByRole('button', { name: /· Disponible/ });
   await expect(days.first()).toBeVisible();
@@ -116,37 +127,69 @@ test('shop booking, private calendar, changes, and cancellation', async ({ page 
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(manageUrl);
 });
 
-test('mocked hosted payment stays pending until a verified webhook', async ({ page, request }, info) => {
+test('Checkout Pro redirects on mobile and recovers without cookies using only a signed summary', async ({ page, request, browser }, info) => {
   test.skip(!hasDb, 'Requires isolated PLAYWRIGHT_DATABASE_URL');
-  let ref: string | null = null;
-  await page.route('https://sandbox.mercadopago.com.mx/**', async route => {
-    ref = new URL(route.request().url()).searchParams.get('ref');
-    await route.fulfill({ contentType: 'text/html', body: `<a href="${origin}/pago/resultado?referencia=${ref}&amp;status=approved">Regresar al sitio</a>` });
-  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  const file = resolve('test-results/provider-payment.json');
+  await page.route('https://www.mercadopago.com.mx/checkout/**', route => route.fulfill({ contentType: 'text/html', body: '<p>Checkout de prueba</p>' }));
   const review = await chooseBooking(page, 'Servicio con anticipo', `${label} pago`);
   await review();
-  await page.getByRole('button', { name: 'Continuar al pago' }).click();
-  await expect(page).toHaveURL(/sandbox.mercadopago.com.mx/);
-  expect(ref).toMatch(/^[0-9a-f-]{36}$/);
-  await page.getByText('Regresar al sitio').click();
-  await expect(page.getByRole('heading', { name: 'Pendiente de pago' })).toBeVisible();
-  await page.screenshot({ path: info.outputPath('pago-pendiente.png'), fullPage: true });
-  const id = String(randomInt(10000000, 99000000));
-  const timestamp = Date.now().toString();
-  const signed = `id:${id};request-id:payment-test;ts:${timestamp};`;
-  await writeFile(resolve('test-results/provider-payment.json'), JSON.stringify({
-    id, status: 'approved', currency_id: 'MXN', collector_id: '100047', external_reference: ref, transaction_amount: 170,
-    transaction_amount_refunded: 0, live_mode: false, date_created: new Date().toISOString(), date_approved: new Date().toISOString(), date_last_updated: new Date().toISOString(),
-  }));
-  const webhook = `/api/mercado-pago/webhook?type=payment&data.id=${id}`;
-  expect((await request.post(webhook, { headers: { 'x-request-id': 'payment-test', 'x-signature': 'invalid' } })).status()).toBe(401);
-  const response = await request.post(webhook, { headers: { 'x-request-id': 'payment-test',
-    'x-signature': `ts=${timestamp},v1=${hmac('e2e-fixture-webhook-secret-test-only', signed)}` } });
-  expect(response.status()).toBe(200);
-  await page.getByRole('link', { name: 'Ver mi cita' }).click();
-  await expect(page.getByRole('heading', { name: 'Cita confirmada' })).toBeVisible();
-  await expect(page.locator('.details-list')).toContainText('$250.00');
+  await expect(page.getByRole('radio', { name: 'Pagar en el local' })).toBeChecked();
+  await page.getByRole('radio', { name: /Pagar el total/ }).check();
+  await expect(page.getByRole('button', { name: /Apartar y pagar .350/ })).toBeDisabled();
+  await page.getByRole('radio', { name: /Pagar anticipo/ }).check();
+  await page.getByRole('checkbox').check();
+  await expect(page.getByRole('button', { name: /Apartar y pagar .105/ })).toBeEnabled();
+  await page.locator('main').screenshot({ path: info.outputPath('anticipo-movil.png'), animations: 'disabled' });
+  await page.setViewportSize({ width: 1440, height: 960 });
+  await page.locator('main').screenshot({ path: info.outputPath('anticipo-escritorio.png'), animations: 'disabled' });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole('button', { name: /Apartar y pagar .105/ }).click();
+  await expect(page.getByRole('timer')).toBeVisible();
   const privateUrl = page.url();
+  await page.getByRole('button', { name: /Pagar .105.*Mercado Pago/ }).click();
+  await expect(page.getByText('Checkout de prueba')).toBeVisible();
+  const data = JSON.parse(await readFile(file, 'utf8'));
+  const other = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  await other.goto(data.returnUrl + '&status=approved');
+  await expect(other.getByRole('heading', { name: 'Pendiente de pago' })).toBeVisible();
+  await expect(other.locator('body')).not.toContainText(label);
+  await expect(other.getByText('Ver mi cita')).toHaveCount(0);
+  await page.goBack();
+  await expect(page.getByText(/Estamos verificando/)).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Pendiente de pago' })).toBeVisible();
+  await page.locator('main').screenshot({ path: info.outputPath('pago-pendiente.png'), animations: 'disabled' });
+  for (const width of [320,375,390,430,768,1024,1440,1920]) {
+    await page.setViewportSize({ width, height: 900 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+  }
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const id = data.id;
+  data.status = 'processed';
+  data.status_detail = 'accredited';
+  data.total_paid_amount = '105.00';
+  data.last_updated_date = new Date().toISOString();
+  Object.assign(data.transactions.payments[0], { paid_amount: '105.00', status: 'processed', status_detail: 'accredited' });
+  await writeFile(file, JSON.stringify(data));
+  const timestamp = Date.now().toString();
+  const signed = `id:${id.toLowerCase()};request-id:payment-test;ts:${timestamp};`;
+  const webhook = `/webhooks?type=order&data.id=${id}`;
+  expect((await request.post(webhook, { headers: { 'x-request-id': 'payment-test', 'x-signature': 'invalid' } })).status()).toBe(401);
+  const headers = { 'x-request-id': 'payment-test',
+    'x-signature': `ts=${timestamp},v1=${hmac('e2e-fixture-webhook-secret-test-only', signed)}` };
+  for (const path of [webhook, webhook.replace('/webhooks','/api/mercado-pago/webhook')]) {
+    expect((await request.post(path, { headers, maxRedirects: 0 })).status()).toBe(200);
+  }
+  await other.reload();
+  await expect(other.getByRole('heading', { name: 'Cita confirmada' })).toBeVisible();
+  await other.locator('main').screenshot({ path: info.outputPath('retorno-movil.png'), animations: 'disabled' });
+  await other.goto(data.returnUrl.split('&')[0] + '&status=approved');
+  await expect(other.locator('.details-list')).toHaveCount(0);
+  await other.close();
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Cita confirmada' })).toBeVisible();
+  await expect(page.locator('.details-list')).toContainText('$245.00');
   await page.goto('/admin/login');
   await page.getByLabel('Usuario').fill('test-owner');
   await page.getByLabel('Contraseña').fill('password-for-local-e2e-only');
@@ -155,13 +198,56 @@ test('mocked hosted payment stays pending until a verified webhook', async ({ pa
   await page.getByRole('textbox', { name: 'Nombre, teléfono o folio' }).fill(`${label} pago`);
   await page.getByRole('button', { name: 'Buscar' }).click();
   await page.getByRole('link', { name: `${label} pago`, exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Historial de pagos' })).toBeVisible();
+  await page.getByText('Registrar pago en efectivo', { exact: true }).click();
+  await expect(page.locator('details[open]').getByLabel('Importe en MXN')).toHaveValue('245');
+  await page.getByRole('button', { name: 'Registrar efectivo' }).click();
+  await expect(page.getByText('Efectivo · $245.00')).toBeVisible();
+  await expect(page.getByText('Registrar pago en efectivo', { exact: true })).toHaveCount(0);
+  await page.locator('.admin-two').first().screenshot({ path: info.outputPath('cita-admin.png'), animations: 'disabled' });
   await page.getByText('Emitir reembolso', { exact: true }).click();
   const refund = page.getByRole('button', { name: 'Confirmar reembolso en Mercado Pago' });
   await page.locator('details[open]').getByLabel('Importe en MXN').fill('50');
+  await page.getByRole('checkbox', { name: /Confirmo el importe/ }).check();
   await refund.click();
   await expect(page.getByText('Reembolsado $50.00')).toBeVisible();
   await page.goto(privateUrl);
   await expect(page.locator('.details-list')).toContainText('Reembolso parcial');
+});
+
+test('enables the three payment choices for one service in the admin editor', async ({ page }) => {
+  test.skip(!hasDb, 'Requires isolated PLAYWRIGHT_DATABASE_URL');
+  await page.goto('/admin/login');
+  await page.getByLabel('Usuario').fill('test-owner');
+  await page.getByLabel('Contraseña').fill('password-for-local-e2e-only');
+  await page.getByRole('button', { name: 'Iniciar sesión' }).click();
+  await page.getByRole('navigation', { name: 'Administración' }).getByRole('link', { name: 'Servicios', exact: true }).click();
+  const name = 'Política ' + label;
+  const heading = page.getByText('Nuevo servicio', { exact: true });
+  await heading.click();
+  const create = heading.locator('..');
+  await create.getByLabel('Nombre', { exact: true }).fill(name);
+  await create.getByLabel('Precio en MXN').fill('350');
+  await create.getByLabel('Activo', { exact: true }).check();
+  await create.getByLabel('Barbero de prueba', { exact: true }).check();
+  await create.getByLabel('Forma de pago').selectOption('IN_SHOP');
+  await create.getByRole('button', { name: 'Crear servicio' }).click();
+  const summary = page.locator('summary').filter({ hasText: name });
+  await summary.click();
+  const edit = page.locator('details').filter({ has: summary });
+  await edit.getByLabel('Forma de pago').selectOption('PERCENT');
+  await edit.getByRole('button', { name: 'Guardar cambios' }).click();
+  await expect(edit.getByRole('alert')).toContainText('anticipo mayor que cero');
+  await edit.getByLabel('Anticipo en porcentaje').fill('30');
+  await edit.getByLabel(/Ofrecer también pago total/).check();
+  await edit.getByLabel(/Ofrecer también pago en barbería/).check();
+  await edit.getByRole('button', { name: 'Guardar cambios' }).click();
+  await expect(edit.getByRole('status')).toContainText('Cambios guardados');
+  const review = await chooseBooking(page, name, label);
+  await review();
+  await expect(page.getByRole('radio', { name: 'Pagar en el local' })).toBeChecked();
+  await expect(page.getByRole('radio', { name: /Pagar anticipo.*105/ })).toBeVisible();
+  await expect(page.getByRole('radio', { name: /Pagar el total.*350/ })).toBeVisible();
 });
 
 test('admin login, catalog, hours, manual bookings, local gallery and logout', async ({ page, request }, info) => {

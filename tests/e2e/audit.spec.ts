@@ -103,6 +103,11 @@ test('admin routes, filters, status controls and paused booking', async ({ page 
     await expect(page).toHaveURL(`${origin}${path}`);
     await expect(page.getByRole('heading', { level: 1, name })).toBeVisible();
     await capture(page, info, view);
+    if (view === 'configuracion') {
+      const section = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Integraciones y avisos' }) });
+      await expect(section.getByLabel(/Enviar avisos a clientes/)).toBeChecked();
+      await section.screenshot({ path: info.outputPath('integraciones.png'), animations: 'disabled' });
+    }
   }
   const toggle = page.getByLabel('Aceptar nuevas reservaciones en línea');
   await toggle.uncheck();

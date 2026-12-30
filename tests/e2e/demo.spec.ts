@@ -56,6 +56,7 @@ for (const [route, file, heading] of [
       await expect(map).toHaveAttribute('src', /^https:\/\/www\.google\.com\/maps\/embed\?pb=/);
       await expect(map).toHaveAttribute('loading', 'lazy');
       await expect(page.getByRole('main').getByRole('link', { name: 'Abrir en Google Maps' })).toBeVisible();
+      await page.getByText('Ver mapa con el pin anterior').click();
       await map.scrollIntoViewIfNeeded();
       const frame = await (await map.elementHandle())?.contentFrame();
       await frame?.waitForURL(/^https:\/\/www\.google\.com\/maps\/embed/, { waitUntil: 'load', timeout: 8_000 }).catch(() => {});
@@ -74,7 +75,8 @@ for (const [route, file, heading] of [
       await expect(page.locator('.hero a')).toHaveCount(1);
       await expect(page.locator('.hero-panel')).toHaveCSS('background-color', 'rgb(0, 0, 0)');
       await expect(page.locator('.hero-panel a')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
-      expect((await (await request.get('/robots.txt')).text())).toContain('Disallow: /');
+      expect((await request.get('/')).headers()['x-robots-tag']).toContain('noindex');
+      expect((await (await request.get('/robots.txt')).text())).not.toContain('Sitemap:');
       expect((await (await request.get('/sitemap.xml')).text())).not.toContain('/servicios/tinte');
     }
     for (const width of widths) {
@@ -200,7 +202,7 @@ async function openDemoPayment(page: Page, route: string) {
   return time;
 }
 
-test('simulate approval, retry a rejection, leave a hold pending and expire it', async ({ page, request }, info) => {
+test('simulate approval, retry a rejection, leave a hold pending and expire it', async ({ page, request, browser }, info) => {
   const accidentalRequests: string[] = [];
   page.on('request', request => { if (/mercadopago|r2\.cloudflarestorage/.test(new URL(request.url()).hostname)) accidentalRequests.push(request.url()); });
   await openDemoPayment(page, '/');
@@ -236,7 +238,17 @@ test('simulate approval, retry a rejection, leave a hold pending and expire it',
   await expect(page.getByRole('heading', { name: 'Pendiente de pago' })).toBeVisible();
 
   await openDemoPayment(page, '/calendario');
-  await page.getByRole('button', { name: 'Vencer apartado' }).click();
+  // A fast click before hydration submits a regular form. Exercise the native path deterministically.
+  const native = await browser.newPage({ javaScriptEnabled: false, storageState: await page.context().storageState() });
+  await native.goto(page.url());
+  const posted = native.waitForRequest(r => r.method() === 'POST' && r.url() === page.url());
+  await native.getByRole('button', { name: 'Vencer apartado' }).click();
+  const headers = (await posted).headers();
+  expect(headers.origin).toBe(new URL(page.url()).origin);
+  expect(headers.referer).toBe(new URL(page.url()).origin + '/');
+  await expect(native.getByRole('heading', { name: 'Apartado vencido' })).toBeVisible();
+  await page.goto(native.url());
+  await native.close();
   await expect(page.getByRole('heading', { name: 'Apartado vencido' })).toBeVisible();
   await page.getByRole('link', { name: 'Ver mi cita' }).click();
   await expect(page.getByRole('button', { name: 'Continuar al pago' })).toHaveCount(0);
