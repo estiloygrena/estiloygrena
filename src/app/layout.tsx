@@ -6,9 +6,10 @@ import './globals.css';
 import './editorial.css';
 import { brand } from '@/lib/brand';
 import { demoMode } from '@/lib/demo-config';
-import { appOrigin } from '@/lib/app-url';
+import { canonicalOrigin } from '@/lib/app-url';
+import { socialImage } from '@/lib/public-metadata';
 
-const origin = appOrigin();
+const origin = canonicalOrigin;
 const archivo = localFont({
   src: '../../node_modules/@fontsource-variable/archivo/files/archivo-latin-standard-normal.woff2',
   weight: '100 900', variable: '--font-archivo', display: 'swap',
@@ -17,8 +18,8 @@ export const metadata: Metadata = {
   metadataBase: new URL(origin),
   title: { default: 'Estilo y Greña | Barbería en Guadalupe, N.L.', template: '%s · Estilo y Greña' },
   description: brand.description,
-  openGraph: { type: 'website', locale: 'es_MX', siteName: brand.name, title: brand.name, description: brand.description },
-  twitter: { card: 'summary_large_image', title: brand.name, description: brand.description },
+  openGraph: { type: 'website', locale: 'es_MX', siteName: brand.name, title: brand.name, description: brand.description, images: [socialImage] },
+  twitter: { card: 'summary_large_image', title: brand.name, description: brand.description, images: [socialImage] },
   robots: process.env.VERCEL_ENV === 'preview' || demoMode() ? { index: false, follow: false } : undefined,
 };
 export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {

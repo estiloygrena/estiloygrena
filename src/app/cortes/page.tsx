@@ -26,6 +26,7 @@ export default async function Haircuts() {
           <StyleLinks styles={textOnly}/>
         </details>}
       </header>
+      <p className="muted gallery-intro">Explora cortes hechos en Guadalupe, Nuevo León. Guarda tu referencia y <Link className="underline" href="/servicios">consulta los servicios y precios</Link> antes de reservar.</p>
       {portfolio.length > 0 && <Gallery photos={portfolio} initiallyExpanded/>}
     </div>
     {illustrated.length > 0 && <section className="site-width catalog-section" aria-label="Estilos con fotografía">

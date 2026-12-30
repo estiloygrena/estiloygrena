@@ -1,7 +1,8 @@
 import type { MetadataRoute } from 'next';
-import { appUrl } from '@/lib/app-url';
+import { canonicalUrl } from '@/lib/app-url';
 import { demoMode } from '@/lib/demo-config';
 export default function robots(): MetadataRoute.Robots {
-  if (process.env.VERCEL_ENV === 'preview' || demoMode()) return { rules: { userAgent: '*', disallow: '/' } };
-  return { rules: { userAgent: '*', allow: '/', disallow: ['/admin/', '/api/', '/pago/', '/reservacion/'] }, sitemap: appUrl('/sitemap.xml') };
+  const preview = process.env.VERCEL_ENV === 'preview' || demoMode();
+  return { rules: { userAgent: '*', allow: '/' }, sitemap: preview ? undefined : canonicalUrl('/sitemap.xml') };
+
 }

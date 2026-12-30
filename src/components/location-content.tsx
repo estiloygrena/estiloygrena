@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { brand } from '@/lib/brand';
 import type { publicContent } from '@/lib/settings';
 import { BusinessHours } from './business-hours';
 import { SocialLinks } from './social-links';
@@ -6,8 +7,20 @@ import { SocialLinks } from './social-links';
 type Catalog = Awaited<ReturnType<typeof publicContent>>;
 
 export function LocationMap({ settings }: Pick<Catalog, 'settings'>) {
-  return <iframe className="location-map" src={settings.mapEmbed} width="600" height="450" loading="lazy"
-    title={`Ubicación de ${settings.name}`} allowFullScreen referrerPolicy="strict-origin-when-cross-origin"/>;
+  // The supplied Google listing still points to the previous shop. A replacement embed can display directly.
+  const outdatedPin = settings.mapEmbed === brand.mapEmbed && settings.address === brand.address;
+  const map = <iframe className="location-map" src={settings.mapEmbed} width="600" height="450" loading="lazy"
+    title={`Ubicación de ${settings.name}${outdatedPin ? ' (pin anterior)' : ''}`} allowFullScreen referrerPolicy="strict-origin-when-cross-origin"/>;
+  return <div className="location-map-panel">
+    {outdatedPin ? <>
+      <p className="location-note"><strong>Nos mudamos a La Fuente.</strong> La ficha de Google aún muestra el local anterior.
+        Para llegar a la nueva dirección, usa el botón «Abrir en Google Maps».</p>
+      <details className="control-details">
+        <summary>Ver mapa con el pin anterior</summary>
+        {map}
+      </details>
+    </> : map}
+  </div>;
 }
 
 function Directions({ href }: { href: string }) {

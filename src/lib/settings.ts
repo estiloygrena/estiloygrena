@@ -1,5 +1,6 @@
 import { unstable_cache } from 'next/cache';
 import { connection } from 'next/server';
+import { styleCopy } from './style-copy';
 import { cache } from 'react';
 import { brand, businessHours, initialPhotos, originalCollage, specialties } from './brand';
 import { db, type Db } from './db';
@@ -12,10 +13,12 @@ import { configuredSchema } from './database-config';
 import { ConfigurationError, reportOperation } from './operations';
 
 export const defaults = {
-  ...brand, id: 1, logoId: null, bookingEnabled: false, allowInShop: false, onlineEnabled: false,
+  ...brand, customerWhatsApp: false, businessWhatsApp: false, businessRecipients: [] as string[],
+  reminderMinutes: [1440, 120], id: 1, logoId: null, bookingEnabled: false, allowInShop: false, onlineEnabled: false,
   defaultPolicy: 'IN_SHOP' as const, depositCents: 0, depositPercent: 0, bookingHorizon: 30,
   startIntervalMinutes: 60, preparationMinutes: 0, cleanupMinutes: 0,
-  minimumNoticeMinutes: 120, holdMinutes: 15, cancellationMinutes: 1440, rescheduleMinutes: 1440,
+  minimumNoticeMinutes: 120,
+  holdMinutes: 15, cancellationMinutes: 1440, rescheduleMinutes: 1440,
   allowReschedule: true, paidCancellation: 'El equipo de la barbería revisará si corresponde un reembolso.',
 };
 
@@ -50,16 +53,16 @@ async function readPublicContent() {
     return focal ? { ...photo, x: focal.focalX, y: focal.focalY } : photo;
   });
   const extraPhotos = photos.filter(photo => photo.collage && !photo.fallback && !photo.src.startsWith('/images/'));
-  return { settings: configured ?? baseline.settings, hours, services, haircuts, photos, collage: [...collage, ...extraPhotos] };
+  return { settings: configured ? { ...configured, businessRecipients: [] as string[] } : baseline.settings, hours, services, haircuts: haircuts.map(styleCopy), photos, collage: [...collage, ...extraPhotos] };
 }
 
 export const publicContent = cache(async () => {
   await connection();
   if (!process.env.DATABASE_URL) return demoMode()
     ? { ...baseline, services: demoServices, haircuts: demoHaircuts(standaloneHaircuts) }
-    : { ...baseline, haircuts: standaloneHaircuts };
+    : { ...baseline, haircuts: standaloneHaircuts.map(styleCopy) };
   try {
-    return await unstable_cache(readPublicContent, ['eg-public-content-v11', configuredSchema(), sha256(process.env.DATABASE_URL)],
+    return await unstable_cache(readPublicContent, ['eg-public-content-v14', configuredSchema(), sha256(process.env.DATABASE_URL)],
       { tags: ['public-content'], revalidate: 60 })();
   } catch (error) {
     reportOperation('catalog.read', error);

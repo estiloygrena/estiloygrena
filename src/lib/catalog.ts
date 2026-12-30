@@ -26,7 +26,7 @@ export function photoFromGallery(row: GalleryMedia | null): Photo | undefined {
   if (!row?.active) return;
   const src = row.asset?.ready ? row.asset.url : row.localPath;
   if (!src) return;
-  return { id: row.id, src, fallback: row.localPath ?? undefined, alt: row.alt, caption: row.caption, featured: row.featured,
+  return { id: row.id, src, width: row.asset?.width, height: row.asset?.height, fallback: row.localPath ?? undefined, alt: row.alt, caption: row.caption, featured: row.featured,
     x: row.focalX, y: row.focalY, portfolio: row.portfolio, collage: row.collage };
 }
 
@@ -36,7 +36,7 @@ export function haircutCover(style: CatalogHaircut) {
 
 export function serviceCover(service: CatalogService): Photo | undefined {
   return photoFromGallery(service.coverGallery) ?? (service.image?.ready
-    ? { id: service.image.id, src: service.image.url, alt: service.name, x: 50, y: 44, portfolio: false, collage: false }
+    ? { id: service.image.id, src: service.image.url, width: service.image.width, height: service.image.height, alt: service.name, x: 50, y: 44, portfolio: false, collage: false }
     : undefined);
 }
 

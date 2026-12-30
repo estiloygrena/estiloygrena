@@ -21,7 +21,7 @@ export function HeroCollage({ photos }: { photos: Photo[] }) {
   return <div className="hero-grid" aria-hidden="true">
     {photos.map((photo, index) => (
       <span className="collage-tile" key={photo.id} data-photo={photo.id}>
-        <CollageImage photo={photo} index={index} sizes={heroSizes} quality={75} eager={index < mobileFeatureCount}/>
+        <CollageImage photo={photo} index={index} sizes={heroSizes} quality={85} eager={index < mobileFeatureCount}/>
       </span>
     ))}
   </div>;
@@ -32,7 +32,7 @@ function CollageImage({ photo, index, sizes, quality, eager = false }: {
 }) {
   const style = { objectPosition: `${photo.x}% clamp(0%, ${photo.y}% + var(--crop-offset-y, 0%), 100%)` };
   return photo.src.startsWith('/')
-    ? <Image src={photo.src} alt="" fill sizes={sizes} quality={quality} style={style} loading={eager ? 'eager' : 'lazy'}/>
+    ? <Image src={photo.src} alt="" fill sizes={sizes} fetchPriority={index === 0 ? 'high' : undefined} quality={quality} style={style} loading={eager ? 'eager' : 'lazy'}/>
     : <MediaImage src={photo.src} fallback={originalCollage[index % originalCollage.length].src} alt="" fill
       sizes={sizes} quality={quality} style={style} loading={eager ? 'eager' : 'lazy'}/>;
 }
