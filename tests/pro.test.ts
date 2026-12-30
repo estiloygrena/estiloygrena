@@ -83,6 +83,24 @@ suite('Checkout Pro with Orders, synthetic seller and PostgreSQL', () => {
   afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
   afterAll(async () => { await db().$disconnect(); });
 
+  it('authenticates a non-writing webhook check with two independent signatures', async () => {
+    const rid = 'check-' + randomUUID();
+    const ts = Date.now().toString();
+    const probe = hmac(process.env.CRON_SECRET!, 'probe:' + rid);
+    const sig = hmac(secret, 'id:ordsignaturecheck;request-id:' + rid + ';ts:' + ts + ';');
+    const request = (signature: string, auth: string) => primary(new Request(
+      'https://www.estiloygrena.com/webhooks?type=order&data.id=ORDSIGNATURECHECK', {
+        method: 'POST', headers: { 'x-request-id': rid, 'x-signature': 'ts=' + ts + ',v1=' + signature, 'x-estilo-probe': auth },
+      }));
+    const count = await db().webhookEvent.count();
+    expect((await request('0'.repeat(64), probe)).status).toBe(401);
+    expect((await request(sig, '')).status).toBe(401);
+    const result = await request(sig, probe);
+    expect(result.status).toBe(200);
+    expect(result.headers.get('x-estilo-probe')).toBe('verified');
+    expect(await db().webhookEvent.count()).toBe(count);
+  });
+
   it('keeps the local, deposit and full alternatives independent for each service', async () => {
     const { service } = await fixture();
     const shop = { ...defaults, ...config };
