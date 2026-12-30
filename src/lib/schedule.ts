@@ -47,10 +47,14 @@ export async function monthAvailability(tx: Db, now: Date, month: string, servic
 }
 
 export async function expireHolds(tx: Db, now: Date) {
-  return tx.appointment.updateMany({
-    where: { status: 'HELD', expiresAt: { lte: now } },
+  // Keep the financial record intact while a submitted order is unresolved.
+  const where = { status: 'HELD' as const, expiresAt: { lte: now } };
+  const released = await tx.appointment.updateMany({
+    where: { ...where, transactions: { none: {} }, attempt: { orders: { none: {} } } },
     data: { status: 'EXPIRED', paymentStatus: 'UNPAID' },
   });
+  const remaining = await tx.appointment.updateMany({ where, data: { status: 'EXPIRED' } });
+  return { count: released.count + remaining.count };
 }
 
 export async function canHonorHold(tx: Db, appointment: {

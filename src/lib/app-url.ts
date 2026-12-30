@@ -1,5 +1,8 @@
 import { ConfigurationError } from './operations';
 
+export const canonicalOrigin = 'https://www.estiloygrena.com';
+export const canonicalUrl = (path: string) => path === '/' ? canonicalOrigin : new URL(path, canonicalOrigin).href;
+
 type VercelUrl = 'VERCEL_URL' | 'VERCEL_PROJECT_PRODUCTION_URL';
 type Environment = Record<string, string | undefined>;
 const loopback = (hostname: string) => hostname === 'localhost' || hostname.endsWith('.localhost') ||

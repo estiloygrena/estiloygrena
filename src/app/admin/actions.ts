@@ -1,5 +1,12 @@
 'use server';
 
+import { checkMerchant, orderId, syncOrder } from '@/lib/orders';
+import { checkWhatsApp } from '@/lib/notifications';
+import { whatsappReady } from '@/lib/whatsapp-config';
+import { normalizePhone } from '@/lib/phone';
+import { withdraw } from '@/lib/outbox';
+import { bookingToken, sha256 } from '@/lib/security';
+import { securitySecret } from '@/lib/config';
 import { randomUUID } from 'node:crypto';
 import { redirect } from 'next/navigation';
 import { revalidatePath, updateTag } from 'next/cache';
@@ -9,7 +16,8 @@ import { authConfig, paymentAvailable } from '@/lib/config';
 import { adminCredentialKey, fixedCompare } from '@/lib/security';
 import { errorMessage, Problem } from '@/lib/problem';
 import { db, serialized } from '@/lib/db';
-import { audit, bookingInput, changeAppointment, customerInput, moveAppointment, offer, reserve, slotInput } from '@/lib/bookings';
+import { paymentAmount } from '@/lib/rules';
+import { validOnlineAmount, replaceService, audit, bookingInput, changeAppointment, customerInput, moveAppointment, offer, reserve, slotInput } from '@/lib/bookings';
 import { settings, defaults } from '@/lib/settings';
 import { cents, checked, fileFrom, formString, int, optionalId, policy, short } from '@/lib/admin-input';
 import { changeSchedule, weeklyHours } from '@/lib/admin-schedules';
@@ -62,6 +70,7 @@ const serviceFields = (data: FormData) => ({
   durationMinutes: z.number().multipleOf(30).parse(int(data, 'duration', 30, 720)),
   policy: formString(data, 'policy') ? policy.parse(data.get('policy')) : null,
   depositCents: cents(data, 'deposit'), depositPercent: formString(data, 'percent') ? int(data, 'percent', 1, 100) : null,
+  allowFullAlternative: checked(data, 'allowFullAlternative'),
   allowShopAlternative: checked(data, 'allowShopAlternative'),
   consultationOnly: checked(data, 'consultation'), active: checked(data, 'active'), position: int(data, 'position', -9999, 9999),
 });
@@ -107,6 +116,11 @@ async function saveService(data: FormData, actor: string) {
       ((mode === 'FIXED' && !(values.depositCents ?? config.depositCents)) ||
        (mode === 'PERCENT' && !(values.depositPercent ?? config.depositPercent)))) {
       throw new Problem('Define un anticipo mayor que cero para este servicio.');
+    }
+    if (values.active && !values.consultationOnly && values.priceCents && mode !== 'IN_SHOP' &&
+        !validOnlineAmount(paymentAmount(values.priceCents, mode, values.depositCents ?? config.depositCents,
+          values.depositPercent ?? config.depositPercent))) {
+      throw new Problem('Ajusta el precio o el anticipo. El pago en línea debe ser de al menos $5 MXN.');
     }
     const coverGalleryId = await catalogCover(tx, media);
     const imageId = checked(data, 'removeImage') ? null : undefined;
@@ -207,13 +221,17 @@ async function saveBusiness(data: FormData, actor: string) {
     if ('onlineEnabled' in values && values.onlineEnabled && !current.onlineEnabled && !paymentAvailable()) {
       throw new Problem('Configura Mercado Pago antes de habilitar el pago en línea.');
     }
+    if ('defaultPolicy' in values && (values.defaultPolicy === 'FIXED' && !values.depositCents ||
+        values.defaultPolicy === 'PERCENT' && !values.depositPercent)) {
+      throw new Problem('Indica un anticipo mayor que cero para la forma de pago predeterminada.');
+    }
     if ('bookingEnabled' in values && values.bookingEnabled) {
       const services = await tx.service.findMany({ where: { active: true, consultationOnly: false, priceCents: { not: null } },
         include: { barbers: { where: { barber: { active: true, OR: [{ inheritBusinessHours: true }, { hours: { some: {} } }] } } } } });
       const hasHours = await tx.businessHours.count();
       const ready = hasHours > 0 && services.some(service => {
         const available = offer(service, { ...current, ...values }, paymentAvailable());
-        return service.barbers.length && (available.online || available.shop);
+        return service.barbers.length && (available.online || available.full || available.shop);
       });
       if (!ready) throw new Problem('Configura horarios y al menos un servicio con barbero, precio y forma de pago habilitada.');
     }
@@ -252,6 +270,56 @@ export async function adminAction(_state: AdminState, data: FormData): Promise<A
     const id = optionalId(data, 'id');
     const command = formString(data,'command');
     switch (command) {
+      case 'integration-health': {
+        await limit('provider-check', 12, 60);
+        const provider = z.enum(['mp','wa']).parse(data.get('provider'));
+        try {
+          if (provider === 'mp') {
+            await checkMerchant();
+            message = 'Cuenta de Mercado Pago verificada para México. Aún debes probar un cobro y el webhook.';
+          } else message = await checkWhatsApp();
+        } catch { throw new Problem('Proveedor no disponible o acceso rechazado. Revisa la cuenta y las credenciales e intenta de nuevo.'); }
+        break;
+      }
+      case 'notice-config': {
+        const customerWhatsApp = checked(data, 'customerWhatsApp');
+        const businessWhatsApp = checked(data, 'businessWhatsApp');
+        if ((customerWhatsApp || businessWhatsApp) && !whatsappReady()) throw new Problem('Completa la configuración de WhatsApp y del programador.');
+        const list = (name: string) => short(data, name, 500).split(/[,;\n]/).map(x => x.trim()).filter(Boolean);
+        const recipients = list('businessRecipients').map(normalizePhone);
+        if (recipients.some(r => !r) || recipients.length > 5 || businessWhatsApp && !recipients.length) {
+          throw new Problem('Indica hasta cinco teléfonos válidos de personas que hayan autorizado los avisos.');
+        }
+        const reminderMinutes = z.array(z.coerce.number().int().min(5).max(10080)).max(4).parse(list('reminderMinutes'));
+        const fields = { customerWhatsApp, businessWhatsApp, businessRecipients: [...new Set(recipients.filter((r): r is string => r !== null))],
+          reminderMinutes: [...new Set(reminderMinutes)] };
+        await serialized(async tx => {
+          await tx.businessSettings.upsert({ where: { id: 1 }, create: { ...defaults, ...fields }, update: fields });
+          await audit(tx, actor, 'settings.whatsapp', '1');
+        });
+        break;
+      }
+      case 'notice-retry': {
+        await serialized(async (tx, now) => {
+          const job = await tx.notificationJob.findUniqueOrThrow({ where: { id: z.uuid().parse(id) } });
+          if (job.status !== 'FAILED') throw new Problem('Este aviso ya se procesó.');
+          await tx.notificationJob.update({ where: { id }, data: { status: 'QUEUED', nextRun: now, attempts: 0, lastError: null } });
+          await audit(tx, actor, 'notification.retry', job.appointmentId);
+        });
+        message = 'Aviso en cola. Se verificará la vigencia antes de enviarlo.';
+        break;
+      }
+      case 'rotate-link': {
+        const nonce = randomUUID();
+        const token = bookingToken(securitySecret(), nonce);
+        await serialized(async tx => {
+          await tx.appointment.update({ where: { id: z.uuid().parse(id) }, data: { guestNonce: nonce, tokenHash: sha256(token) } });
+          await audit(tx, actor, 'appointment.rotate', id);
+        });
+        customerHref = appointmentUrl(token);
+        message = 'El enlace anterior ya no funciona. Comparte el nuevo solo con el titular de la cita.';
+        break;
+      }
       case 'service': await saveService(data, actor); break;
       case 'haircut': await saveHaircut(data, actor); break;
       case 'barber': {
@@ -294,18 +362,29 @@ export async function adminAction(_state: AdminState, data: FormData): Promise<A
       }
       case 'appointment-edit': {
         const contact = customerInput.parse(Object.fromEntries(data));
-        await db().$transaction(async tx => {
+        await serialized(async (tx, now) => {
+          const previous = await tx.appointment.findUniqueOrThrow({ where: { id: z.uuid().parse(id) } });
+          if (previous.phone !== contact.phone) await withdraw(tx, previous, now);
           await tx.appointment.update({ where: { id }, data: { ...contact, email: contact.email || null, internalNotes: short(data, 'internalNotes', 1500) } });
           await audit(tx, actor, 'appointment.contact', id);
         });
+        break;
+      }
+      case 'appointment-service': {
+        const [serviceId, price] = formString(data, 'replacement').split('/');
+        await replaceService(z.uuid().parse(id), z.uuid().parse(serviceId), int(data, 'revision', 0, 2147483647),
+          z.coerce.number().int().nonnegative().parse(price), actor);
         break;
       }
       case 'appointment-move': await moveAppointment({ id: z.uuid().parse(id) },
         slotInput.parse({ day: data.get('day'), minute: data.get('minute'), barberId: optionalId(data, 'barberId') }), actor); break;
       case 'appointment-status': await changeAppointment({ id: z.uuid().parse(id) },
         z.enum(['CANCELLED','COMPLETED','NO_SHOW']).parse(data.get('status')), short(data, 'reason', 320), actor); break;
-      case 'cash': await recordCash(z.uuid().parse(id), cents(data,'amount',true)!, z.uuid().parse(data.get('key')), actor); break;
-      case 'refund': await refundPayment(z.uuid().parse(id), cents(data,'amount',true)!, z.uuid().parse(data.get('key')), actor); break;
+      case 'cash': await recordCash(z.uuid().parse(id), cents(data,'amount',true)!, z.uuid().parse(data.get('key')), actor, int(data, 'baseline', 0, 2147483647)); break;
+      case 'refund':
+        await limit('refund', 10, 60);
+        if (!checked(data, 'confirmRefund')) throw new Problem('Confirma el reembolso y el importe.');
+        await refundPayment(z.uuid().parse(id), cents(data,'amount',true)!, z.uuid().parse(data.get('key')), actor, int(data, 'baseline', 0, 2147483647)); break;
       case 'reconcile': {
         const appointmentId = z.uuid().parse(id);
         const attempt = await db().paymentAttempt.findUniqueOrThrow({ where: { appointmentId } });
@@ -315,14 +394,21 @@ export async function adminAction(_state: AdminState, data: FormData): Promise<A
         break;
       }
       case 'provider-reconcile': {
-        const paymentId = z.string().regex(/^\d{1,25}$/).parse(data.get('providerId'));
-        await syncPayment(paymentId);
+        const paymentId = z.union([orderId, z.string().regex(/^\d{1,25}$/)]).parse(data.get('providerId'));
+        if (paymentId.startsWith('ORD')) await syncOrder(paymentId);
+        else await syncPayment(paymentId);
         await db().$transaction(tx => audit(tx, actor, 'payment.reconcile.provider', paymentId));
         break;
       }
       case 'resolve': {
-        await db().$transaction(async tx => {
-          await tx.appointment.update({ where: { id }, data: { causedAttention: false } });
+        await serialized(async tx => {
+          const appointmentId = z.uuid().parse(id);
+          const disputed = { appointmentId, disputed: true, status: { not: 'CHARGEBACK' as const } };
+          if (await tx.paymentTransaction.count({ where: disputed })) {
+            if (!checked(data, 'resolveDispute')) throw new Problem('Verifica el reclamo antes de cerrar la revisión.');
+            await tx.paymentTransaction.updateMany({ where: disputed, data: { disputed: false } });
+          }
+          await tx.appointment.update({ where: { id: appointmentId }, data: { causedAttention: false } });
           await audit(tx, actor, 'payment.resolve', id);
         });
         break;

@@ -6,7 +6,7 @@ import { reserve, changeAppointment, moveAppointment, privateAppointment } from 
 import { assignSlot, expireHolds } from '@/lib/schedule';
 import { changeSchedule } from '@/lib/admin-schedules';
 import { addDays, dayKey, atLocal } from '@/lib/dates';
-import { syncChargeback, syncPayment, checkout, refundPayment } from '@/lib/payments';
+import { syncChargeback, syncPayment, refundPayment } from '@/lib/payments';
 
 const url = process.env.TEST_DATABASE_URL;
 if (url && !/^\/estilo_test(?:[-_]\w+)?$/.test(new URL(url).pathname)) throw Error('Use a dedicated estilo_test database.');
@@ -22,6 +22,9 @@ suite('PostgreSQL scheduling and mocked Mercado Pago', () => {
     process.env.DATABASE_URL = url;
     process.env.AUTH_SECRET = testSecret;
     process.env.MERCADO_PAGO_ACCESS_TOKEN = 'TEST-isolated-no-provider-credentials';
+    process.env.MERCADO_PAGO_PUBLIC_KEY = 'TEST-public-fixture-only';
+    process.env.MERCADO_PAGO_CHECKOUT = 'pro_orders';
+    process.env.CRON_SECRET = testSecret;
     process.env.MERCADO_PAGO_MODE = 'sandbox';
     process.env.MERCADO_PAGO_MERCHANT_ID = merchant;
     process.env.MERCADO_PAGO_WEBHOOK_SECRET = testSecret;
@@ -45,9 +48,15 @@ suite('PostgreSQL scheduling and mocked Mercado Pago', () => {
       hours: { createMany: { data: Array.from({ length: 7 }, (_, weekday) => ({ weekday, startMinute: 480, endMinute: 1200 })) } },
     } })));
     const request = (minute = 600, barberId?: string) => ({ serviceId: service.id, barberId, key: randomUUID(), day, minute,
-      customerName: 'Fixture person', phone: '8111111111', expectedPrice: 65000, expectedDue: remote ? 18000 : 0,
+      email: 'fixture@example.invalid', customerName: 'Fixture person', phone: '8111111111', expectedPrice: 65000, expectedDue: remote ? 18000 : 0,
       method: remote ? 'online' as const : 'shop' as const, termsAccepted: true as const });
     return { service, barbers, request };
+  }
+
+  async function historical(input: Parameters<typeof reserve>[0]) {
+    const result = await reserve(input);
+    await db().paymentAttempt.update({ where: { appointmentId: result.appointment.id }, data: { flow: 'legacy' } });
+    return result;
   }
 
   it('commits at most one simultaneous request for the same barber and time', async () => {
@@ -85,7 +94,7 @@ suite('PostgreSQL scheduling and mocked Mercado Pago', () => {
 
   it('assigns different eligible barbers concurrently without preference', async () => {
     const f = await fixture(2);
-    const rows = await Promise.all([reserve(f.request()), reserve(f.request())]);
+    const rows = await Promise.all([reserve(f.request()), reserve({ ...f.request(), customerName: 'Another fixture' })]);
     expect(new Set(rows.map(row => row.appointment.barberId)).size).toBe(2);
     await expect(reserve(f.request())).rejects.toThrow('ya no está disponible');
   });
@@ -197,32 +206,16 @@ suite('PostgreSQL scheduling and mocked Mercado Pago', () => {
       date_approved: iso(-1000), date_last_updated: iso(), refunds: [], ...overrides };
   }
 
-  it('creates a stable checkout and verifies duplicate and out-of-order payment notifications', async () => {
+  it('preserves legacy settlement and verifies duplicate and out-of-order payment notifications', async () => {
     const f = await fixture(1, 60, true);
-    const reserved = await reserve(f.request());
+    const reserved = await historical(f.request());
     const { attempt } = (await privateAppointment(reserved.token))!;
     vi.stubEnv('VERCEL_ENV', 'preview');
     vi.stubEnv('VERCEL_URL', 'estilo-payment-preview.vercel.app');
     vi.stubEnv('VERCEL_PROJECT_PRODUCTION_URL', 'estilo.vercel.app');
     vi.stubEnv('NEXT_PUBLIC_APP_URL', undefined);
     let payment = mockPayment(numericId(), attempt!.id);
-    const mocked = vi.fn(async (input: string, init?: RequestInit) => {
-      if (input.includes('preferences')) {
-        const req = JSON.parse(String(init?.body));
-        expect(req.external_reference).toBe(attempt?.id);
-        expect(req.items[0]).toMatchObject({ currency_id: 'MXN', unit_price: 180 });
-        const preview = 'https://estilo-payment-preview.vercel.app';
-        const result = `${preview}/pago/resultado?referencia=${attempt!.id}`;
-        expect(req.back_urls).toEqual({ success: result, pending: result, failure: result });
-        expect(req.notification_url).toBe(`${preview}/api/mercado-pago/webhook?source_news=webhooks`);
-        return Response.json({ id: randomUUID(), init_point: 'https://www.mercadopago.com.mx/checkout/v1', sandbox_init_point: 'https://sandbox.mercadopago.com.mx/checkout/v1' });
-      }
-      return Response.json(payment);
-    });
-    vi.stubGlobal('fetch', mocked);
-    expect((await checkout(reserved.token)).url).toContain('sandbox.mercadopago.com.mx');
-    await checkout(reserved.token);
-    expect(mocked.mock.calls.filter(([path]) => path.includes('preferences'))).toHaveLength(1);
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json(payment)));
     const event = randomUUID();
     await Promise.all([syncPayment(payment.id, event), syncPayment(payment.id, event)]);
     expect(await db().webhookEvent.count({ where: { id: event } })).toBe(1);
@@ -239,7 +232,7 @@ suite('PostgreSQL scheduling and mocked Mercado Pago', () => {
 
   it('reclaims expired holds and flags late approval without displacing the next customer', async () => {
     const f = await fixture(1, 60, true);
-    const original = await reserve(f.request());
+    const original = await historical(f.request());
     const previous = (await privateAppointment(original.token))!;
     await db().appointment.update({ where: { id: original.appointment.id }, data: { expiresAt: new Date(Date.now() - 1000) } });
     const paymentId = numericId();
@@ -256,7 +249,7 @@ suite('PostgreSQL scheduling and mocked Mercado Pago', () => {
 
   it('rejects unverified amounts and reconciles a partial refund once', async () => {
     const f = await fixture(1, 60, true);
-    const result = await reserve(f.request());
+    const result = await historical(f.request());
     const paymentId = numericId();
     const current = (await privateAppointment(result.token))!;
     let payment = mockPayment(paymentId, current.attempt!.id, { transaction_amount: 181 });
@@ -291,7 +284,7 @@ suite('PostgreSQL scheduling and mocked Mercado Pago', () => {
 
   it('uses a full refund request and rejects a result for a different payment', async () => {
     const f = await fixture(1, 60, true);
-    const reserved = await reserve(f.request());
+    const reserved = await historical(f.request());
     const current = (await privateAppointment(reserved.token))!;
     const paymentId = numericId();
     const payment = mockPayment(paymentId, current.attempt!.id);
@@ -313,7 +306,7 @@ suite('PostgreSQL scheduling and mocked Mercado Pago', () => {
 
   it('rechecks a held slot when a payment races a schedule block', async () => {
     const f = await fixture(1, 60, true);
-    const reserved = await reserve(f.request());
+    const reserved = await historical(f.request());
     const held = (await privateAppointment(reserved.token))!;
     const paymentId = numericId();
     vi.stubGlobal('fetch', vi.fn(async () => Response.json(mockPayment(paymentId, held.attempt!.id))));
@@ -341,7 +334,7 @@ suite('PostgreSQL scheduling and mocked Mercado Pago', () => {
 
   it('records a verified chargeback once and preserves the appointment state', async () => {
     const f = await fixture(1, 60, true);
-    const reserved = await reserve(f.request());
+    const reserved = await historical(f.request());
     const { attempt } = (await privateAppointment(reserved.token))!;
     const id = numericId(), caseId = numericId(), event = randomUUID();
     let payment = mockPayment(id, attempt!.id);

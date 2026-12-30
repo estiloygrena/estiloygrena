@@ -24,7 +24,7 @@ const sampleServices = [
 
 const timestamp = new Date(0);
 export const demoServices: CatalogService[] = sampleServices.map(({ staff, ...service }, position) => ({
-  ...service, position, durationMinutes: 60, depositPercent: null, allowShopAlternative: position === 0,
+  ...service, position, durationMinutes: 60, depositPercent: null, allowFullAlternative: false, allowShopAlternative: position === 0,
   consultationOnly: false, active: true, featured: position < 2, imageId: null, image: null, coverGalleryId: null,
   coverGallery: null, gallery: [], haircuts: [], barbers: staff.map(({ id, name }) => ({ barber: { id, name } })),
   createdAt: timestamp, updatedAt: timestamp,

@@ -5,8 +5,8 @@ import { Calendar, type Selection } from './calendar';
 import { manage } from '@/app/reservacion/[token]/actions';
 import { useRouter } from 'next/navigation';
 
-export function ManageControls({ token, canCancel, canReschedule, canPay, today, lastDay, refund }: {
-  token: string; canCancel: boolean; canReschedule: boolean; canPay: boolean; today: string; lastDay: string; refund: string;
+export function ManageControls({ consent, token, canCancel, canReschedule, canPay, today, lastDay, refund }: {
+  consent: boolean; token: string; canCancel: boolean; canReschedule: boolean; canPay: boolean; today: string; lastDay: string; refund: string;
 }) {
   const [state, action, busy] = useActionState(manage.bind(null, token), {});
   const [slot, setSlot] = useState<Selection | null>(null);
@@ -22,6 +22,7 @@ export function ManageControls({ token, canCancel, canReschedule, canPay, today,
     {canCancel && <details className="control-details"><summary>Cancelar cita</summary><form className="stack" action={action}>
       <p>{refund}</p><div><button className="button button-outline" name="action" value="cancel" disabled={busy}>Confirmar cancelación</button></div>
     </form></details>}
+    {consent && <form action={action}><button className="text-link" name="action" value="withdraw" disabled={busy}>Desactivar avisos de WhatsApp para esta cita</button></form>}
     {state.error && <p className="notice" role="alert">{state.error}</p>}
     {state.success && <p className="notice" role="status">{state.success}</p>}
   </div>;

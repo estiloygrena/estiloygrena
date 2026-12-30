@@ -89,6 +89,10 @@ model BusinessSettings {
   rescheduleMinutes    Int @default(1440)
   allowReschedule      Boolean @default(true)
   paidCancellation     String @default("Los pagos en línea se revisan con la barbería para determinar si corresponde un reembolso.")
+  customerWhatsApp     Boolean @default(false)
+  businessWhatsApp     Boolean @default(false)
+  businessRecipients   String[] @default([])
+  reminderMinutes      Int[] @default([1440, 120])
   privacy              String
   terms                String
   updatedAt            DateTime @updatedAt @db.Timestamptz(3)
@@ -107,6 +111,7 @@ model Service {
   policy           PaymentPolicy?
   depositCents     Int?
   depositPercent   Int?
+  allowFullAlternative Boolean @default(false)
   allowShopAlternative Boolean @default(false)
   consultationOnly Boolean @default(false)
   active           Boolean @default(false)
@@ -254,7 +259,19 @@ model BlockedPeriod {
   @@index([barberId, startsAt])
 }
 
+model ServiceChange {
+  id            String @id @default(uuid())
+  appointmentId String
+  appointment   Appointment @relation(fields: [appointmentId], references: [id], onDelete: Restrict)
+  revision      Int
+  before        Json
+  after         Json
+  createdAt     DateTime @default(now()) @db.Timestamptz(3)
+  @@unique([appointmentId, revision])
+}
+
 model Appointment {
+  changes ServiceChange[]
   id                  String @id @default(uuid())
   reference           String @unique
   tokenHash           String @unique
@@ -286,6 +303,12 @@ model Appointment {
   cancellationReason  String?
   calendarSequence    Int @default(0)
   termsAcceptedAt     DateTime? @db.Timestamptz(3)
+  consentAt           DateTime? @db.Timestamptz(3)
+  consentSource       String?
+  consentVersion      String?
+  withdrawnAt         DateTime? @db.Timestamptz(3)
+  guestNonce          String?
+  jobs                NotificationJob[]
   attempt             PaymentAttempt?
   transactions        PaymentTransaction[]
   createdAt           DateTime @default(now()) @db.Timestamptz(3)
@@ -302,6 +325,9 @@ model PaymentAttempt {
   appointmentId  String @unique
   appointment    Appointment @relation(fields: [appointmentId], references: [id])
   amountCents    Int
+  snapshot       Json?
+  orders         CardOrder[]
+  flow           String @default("legacy")
   preferenceId   String? @unique
   checkoutUrl    String?
   leaseUntil     DateTime? @db.Timestamptz(3)
@@ -320,8 +346,11 @@ model PaymentTransaction {
   status             TransactionStatus
   amountCents        Int
   refundedCents      Int @default(0)
+  providerPaymentId  String? @unique
+  disputed           Boolean @default(false)
   occurredAt         DateTime @default(now()) @db.Timestamptz(3)
   providerUpdatedAt  DateTime? @db.Timestamptz(3)
+  cardOrder          CardOrder?
   refunds            PaymentRefund[]
   updatedAt          DateTime @updatedAt @db.Timestamptz(3)
   @@index([appointmentId, occurredAt])
@@ -344,9 +373,67 @@ model PaymentRefund {
 model WebhookEvent {
   id         String @id
   providerId String
+  topic      String @default("payment")
+  retries    Int @default(0)
+  nextRun    DateTime @default(now()) @db.Timestamptz(3)
+  @@index([outcome, nextRun])
   outcome    String
   createdAt  DateTime @default(now()) @db.Timestamptz(3)
   @@index([createdAt])
+}
+
+model CardOrder {
+  id              String @id @default(uuid())
+  attemptId       String
+  attempt         PaymentAttempt @relation(fields: [attemptId], references: [id], onDelete: Restrict)
+  generation      Int
+  providerId      String? @unique
+  transactionId   String? @unique
+  transaction     PaymentTransaction? @relation(fields: [transactionId], references: [id], onDelete: Restrict)
+  checkoutUrl     String?
+  method          String
+  state           String @default("SUBMITTED")
+  nextRun         DateTime @db.Timestamptz(3)
+  createdAt       DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime @updatedAt @db.Timestamptz(3)
+  @@unique([attemptId, generation])
+  @@index([state, nextRun])
+}
+
+model NotificationJob {
+  id              String @id @default(uuid())
+  appointmentId   String
+  appointment     Appointment @relation(fields: [appointmentId], references: [id], onDelete: Restrict)
+  revision        Int
+  recipient       String
+  recipientKey    String?
+  business        Boolean
+  kind            String
+  dedupe          String @unique
+  scheduledAt     DateTime @db.Timestamptz(3)
+  nextRun         DateTime @db.Timestamptz(3)
+  attempts        Int @default(0)
+  status          String @default("QUEUED")
+  lease           String?
+  providerId      String? @unique
+  lastError       String?
+  sentAt          DateTime? @db.Timestamptz(3)
+  deliveredAt     DateTime? @db.Timestamptz(3)
+  readAt          DateTime? @db.Timestamptz(3)
+  deliveries      DeliveryEvent[]
+  @@index([recipientKey])
+  @@index([status, nextRun])
+  @@index([appointmentId, revision])
+}
+
+model DeliveryEvent {
+  id          String @id
+  jobId       String
+  job         NotificationJob @relation(fields: [jobId], references: [id], onDelete: Restrict)
+  providerId  String
+  status      String
+  occurredAt  DateTime @db.Timestamptz(3)
+  @@index([jobId, occurredAt])
 }
 
 model MediaAsset {

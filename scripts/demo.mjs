@@ -22,7 +22,8 @@ const env = {
   ESTILO_DEMO_TEST: testRun ? 'true' : 'false',
   DATABASE_URL: '', DATABASE_URL_UNPOOLED: '', DATABASE_SCHEMA: 'public', AUTH_SECRET: randomBytes(32).toString('hex'),
   ADMIN_USERNAME: username, ADMIN_PASSWORD: password,
-  MERCADO_PAGO_ACCESS_TOKEN: '', R2_ACCOUNT_ID: '',
+  MERCADO_PAGO_CHECKOUT: '', MERCADO_PAGO_MODE: '', MERCADO_PAGO_PUBLIC_KEY: '', MERCADO_PAGO_WEBHOOK_SECRET: '',
+  MERCADO_PAGO_MERCHANT_ID: '', MERCADO_PAGO_ACCESS_TOKEN: '', R2_ACCOUNT_ID: '', WHATSAPP_ENABLED: 'false',
 };
 
 async function availablePort() {
@@ -77,7 +78,7 @@ try {
     const pgPort = await availablePort();
     postgres = new EmbeddedPostgres({ databaseDir, user: 'estilo', password: pgPassword, port: pgPort,
       persistent: !testRun, initdbFlags: ['--locale=C', '--encoding=UTF8', '--auth=scram-sha-256'],
-      postgresFlags: ['-h', '127.0.0.1'], onLog: () => {}, onError: error => console.error(String(error).trim()) });
+      postgresFlags: ['-h', '127.0.0.1', ...(testRun ? ['-c', 'io_method=sync'] : [])], onLog: () => {}, onError: error => console.error(String(error).trim()) });
     if (!existsSync(resolve(databaseDir, 'PG_VERSION'))) await postgres.initialise();
     await postgres.start();
     started = true;
@@ -94,7 +95,7 @@ try {
   await run('prisma/build/index.js', 'migrate', 'deploy');
   await run('tsx/dist/cli.mjs', 'scripts/seed-demo.ts');
   if (!seedOnly) {
-    console.log(`Preview: ${origin} | Admin: ${origin}/admin/login | ${username} / ${password}`);
+    console.log(`Preview: ${origin} | Admin: ${origin}/admin/login`);
     await run('next/dist/bin/next', 'dev', '--hostname', '127.0.0.1', '--port', port);
   }
 } catch (error) {

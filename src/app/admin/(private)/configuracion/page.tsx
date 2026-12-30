@@ -1,10 +1,14 @@
+import { appUrl } from '@/lib/app-url';
 import { db } from '@/lib/db';
 import { requireAdmin } from '@/lib/auth';
 import { defaults } from '@/lib/settings';
 import { AdminForm } from '@/components/admin-form';
 import { AdminHeading, Check, Field, Select, TextArea, policyOptions, save } from '@/components/admin-fields';
 import { Wordmark } from '@/components/public-shell';
-import { paymentAvailable } from '@/lib/config';
+import { whatsappReady } from '@/lib/whatsapp-config';
+import { noticeLabels, type Notice } from '@/lib/templates';
+import Link from 'next/link';
+import { paymentAvailable, paymentConfig } from '@/lib/config';
 import { demoMode } from '@/lib/demo-config';
 
 export const metadata = { title: 'Configuración' };
@@ -13,6 +17,10 @@ export default async function SettingsPage() {
   const config = await db().businessSettings.findUnique({ where: { id: 1 } }) ?? defaults;
   const online = paymentAvailable();
   const demo = demoMode();
+  const wa = whatsappReady();
+  const failed = await db().notificationJob.findMany({ where: { status: 'FAILED' }, include: {
+    appointment: { select: { reference: true } },
+  }, orderBy: { nextRun: 'desc' }, take: 30 });
   return <><AdminHeading title="Configuración" description="Información del negocio, reservaciones y políticas públicas."/>
     <section className="admin-card stack"><h2>Reservaciones en línea</h2>
       <AdminForm command="business"><input type="hidden" name="group" value="booking"/>
@@ -22,7 +30,8 @@ export default async function SettingsPage() {
           <div className="actions"><Check name="allowInShop" label="Habilitar pago en barbería" value={config.allowInShop}/>
             <Check name="onlineEnabled" label={demo ? 'Habilitar pagos de prueba' : 'Habilitar Mercado Pago'}
               value={config.onlineEnabled} disabled={!online && !config.onlineEnabled}/></div>
-          {!online && <p className="muted">Mercado Pago no está configurado. Puedes aceptar pagos en barbería si están habilitados.</p>}
+          {!demo && <p className="muted">La configuración general solo aplica a los servicios que la heredan. En Servicios puedes activar el anticipo y ofrecer también el total y el pago en el local.</p>}
+          {!online && <p className="muted">Mercado Pago no está configurado. Revisa las credenciales, el dominio, CRON_SECRET y MERCADO_PAGO_CHECKOUT antes de habilitarlo. Puedes aceptar pagos en barbería si están habilitados.</p>}
           <div className="form-grid">
             <Select name="startIntervalMinutes" label="Intervalo de inicio de citas" value={String(config.startIntervalMinutes)}
               options={[15, 30, 60].map(value => ({ id: String(value), name: `${value} minutos` }))}/>
@@ -43,6 +52,31 @@ export default async function SettingsPage() {
         </div>
       </AdminForm>
     </section>
+    {!demo && <section className="admin-card stack">
+      <h2>Integraciones y avisos</h2>
+      <details className="control-details"><summary>Direcciones para los proveedores</summary>
+        <p>Mercado Pago · {appUrl('/webhooks')}</p>
+        <p>WhatsApp · {appUrl('/api/whatsapp/webhook')}</p>
+        <p>Programador · {appUrl('/api/jobs')}</p>
+        <p>Usa el dominio HTTPS del entorno correspondiente. Las direcciones locales no reciben avisos externos.</p>
+      </details>
+      <p>Mercado Pago · {paymentConfig() ? (paymentConfig()?.mode === 'sandbox' ? 'Credenciales de prueba' : 'Credenciales de producción')
+        : process.env.MERCADO_PAGO_ACCESS_TOKEN || process.env.MERCADO_PAGO_PUBLIC_KEY ? 'Configuración incompleta' : 'Desactivado'}</p>
+      {paymentConfig() && <AdminForm command="integration-health"><input type="hidden" name="provider" value="mp"/>{save('Verificar cuenta de cobro')}</AdminForm>}
+      <p>WhatsApp · {wa ? 'Credenciales configuradas' : process.env.WHATSAPP_ENABLED === 'true' ? 'Configuración incompleta' : 'Desactivado'}</p>
+      {wa && <AdminForm command="integration-health"><input type="hidden" name="provider" value="wa"/>{save('Verificar número y plantillas')}</AdminForm>}
+      <AdminForm command="notice-config"><div className="stack">
+        <Check name="customerWhatsApp" label="Enviar avisos a clientes que acepten recibirlos" value={config.customerWhatsApp} disabled={!wa && !config.customerWhatsApp}/>
+        <Field name="reminderMinutes" label="Minutos antes de la cita, separados por comas" value={config.reminderMinutes.join(', ')}/>
+        <p className="muted">Hasta cuatro recordatorios para citas nuevas o reprogramadas. Deja el campo vacío para omitirlos. Verifica el programador y las plantillas antes de activar los avisos.</p>
+        <Check name="businessWhatsApp" label="Enviar avisos al equipo autorizado" value={config.businessWhatsApp} disabled={!wa && !config.businessWhatsApp}/>
+        <Field name="businessRecipients" label="Teléfonos del equipo con código de país, separados por comas" value={config.businessRecipients.join(', ')}/>
+        {save('Guardar avisos')}
+      </div></AdminForm>
+      {failed.map(job => <div key={job.id} className="admin-row"><Link className="text-link" href={'/admin/citas/' + job.appointmentId}>
+        {job.appointment.reference} · {noticeLabels[job.kind as Notice]} · {job.lastError}</Link>
+        <AdminForm command="notice-retry" id={job.id}>{save('Reintentar envío')}</AdminForm></div>)}
+    </section>}
     <details className="admin-card admin-detail"><summary>Perfil y ubicación</summary>
       <AdminForm command="business"><input type="hidden" name="group" value="identity"/>
         <div className="stack">

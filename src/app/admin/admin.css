@@ -76,3 +76,5 @@
   .admin-table-row { grid-template-columns:minmax(0,1fr) minmax(0,1.3fr); }
   .admin-month > a { min-height:49px; font-size:11px; }
 }
+
+.admin-card p { overflow-wrap:anywhere; }

@@ -94,12 +94,14 @@ export const transitions: Record<AppointmentStatus, readonly AppointmentStatus[]
   COMPLETED: [], NO_SHOW: [], CANCELLED: [], EXPIRED: [],
 };
 
-export type LedgerLine = { amountCents: number; refundedCents: number; status: TransactionStatus };
+export type LedgerLine = { disputed?: boolean; amountCents: number; refundedCents: number; status: TransactionStatus };
 export function ledger(lines: LedgerLine[], price: number, held: boolean) {
   const captured = lines.filter(line => line.status === 'CAPTURED' || line.status === 'CHARGEBACK');
   const received = captured.reduce((sum, line) => sum + line.amountCents, 0);
   const refunds = captured.reduce((sum, line) => sum + line.refundedCents, 0);
   const reversed = captured.filter(line => line.status === 'CHARGEBACK').reduce((sum, line) => sum + line.amountCents - line.refundedCents, 0);
+  const disputed = lines.filter(line => line.disputed && line.status !== 'CHARGEBACK')
+    .reduce((sum,line) => sum + line.amountCents - line.refundedCents, 0);
   const paid = received - refunds - reversed;
   let status: 'UNPAID' | 'PENDING' | 'PARTIALLY_PAID' | 'PAID' | 'FAILED' | 'PARTIALLY_REFUNDED' | 'REFUNDED' | 'CHARGEBACK' = 'UNPAID';
   if (captured.some(line => line.status === 'CHARGEBACK')) status = 'CHARGEBACK';
@@ -109,7 +111,7 @@ export function ledger(lines: LedgerLine[], price: number, held: boolean) {
   else if (lines.some(line => line.status === 'PENDING')) status = 'PENDING';
   else if (lines.some(line => line.status === 'FAILED')) status = 'FAILED';
   else if (held) status = 'PENDING';
-  return { received, refunds, reversed, paid, balance: Math.max(0, price - paid), status };
+  return { received, refunds, reversed, disputed, paid, balance: Math.max(0, price - paid), status };
 }
 
 export function intervalEnd(day: string, minute: number, duration: number) {

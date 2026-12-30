@@ -36,7 +36,7 @@ export async function GET(req: Request) {
       const service = await tx.service.findUnique({ where: { id } });
       if (!service?.active || service.consultationOnly || service.priceCents === null) throw new Problem('Este servicio ya no está disponible.', 409);
       const methods = offer(service, config, paymentAvailable());
-      if (!admin && !methods.shop && !methods.online) throw new Problem('Este servicio ya no está disponible.', 409);
+      if (!admin && !methods.shop && !methods.online && !methods.full) throw new Problem('Este servicio ya no está disponible.', 409);
       return monthAvailability(tx, now, month, id, barber, { ...config, durationMinutes: service.durationMinutes,
         ...(admin ? { minimumNoticeMinutes: 0, bookingHorizon: 366 } : {}) });
     }, { isolationLevel: 'RepeatableRead', timeout: 8_000 });

@@ -102,7 +102,7 @@ describe('booking and payment rules', () => {
   it('rejects invalid contacts and off-hour booking inputs', () => {
     const value = { key: 'd9c08c31-3e11-4b8c-8a08-04410f2118de', serviceId: 'd9c08c31-3e11-4b8c-8a08-04410f2118de',
       customerName: 'Una persona', phone: '81 1234 5678', day, minute: 600, method: 'shop' };
-    expect(bookingInput.parse(value).phone).toBe('8112345678');
+    expect(bookingInput.parse(value).phone).toBe('+528112345678');
     expect(bookingInput.safeParse({ ...value, phone: '1234' }).success).toBe(false);
     expect(bookingInput.safeParse({ ...value, minute: 610 }).success).toBe(false);
     expect(bookingInput.safeParse({ ...value, email: 'invalido' }).success).toBe(false);
@@ -136,6 +136,8 @@ describe('security and media', () => {
     const signature = hmac(secret, `id:31;request-id:r-123;ts:${ts};`);
     const header = `ts=${ts},v1=${signature}`;
     expect(verifyWebhook(secret, header, 'r-123', '31', Number(ts))).toBe(true);
+    expect(verifyWebhook(secret, header + '=extra', 'r-123', '31', Number(ts))).toBe(false);
+    expect(verifyWebhook(secret, header + ',v1=' + signature, 'r-123', '31', Number(ts))).toBe(false);
     expect(verifyWebhook(secret, header, 'r-124', '31', Number(ts))).toBe(false);
     expect(verifyWebhook(secret, header, 'r-123', '32', Number(ts))).toBe(false);
     expect(verifyWebhook(secret, header, 'r-123', '31', Number(ts) + 50 * 3600_000)).toBe(false);

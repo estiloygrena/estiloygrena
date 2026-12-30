@@ -1,14 +1,16 @@
 'use client';
 
 import Link from 'next/link';
-import { useId, useState } from 'react';
+import { useId, useState, useSyncExternalStore } from 'react';
 import { Calendar, type Selection } from './calendar';
 import { atLocal, dateLabel, formatMinute } from '@/lib/dates';
 import type { BookingOption } from '@/lib/public-booking';
 
+const subscribe = () => () => {};
 export function AvailabilityPicker({ options, today, lastDay, emptyMessage }: {
   options: BookingOption[]; today: string; lastDay: string; emptyMessage: string;
 }) {
+  const hydrated = useSyncExternalStore(subscribe, () => true, () => false);
   const [serviceId, setServiceId] = useState(options[0]?.id ?? '');
   const [barber, setBarber] = useState('');
   const [slot, setSlot] = useState<Selection | null>(null);
@@ -26,10 +28,10 @@ export function AvailabilityPicker({ options, today, lastDay, emptyMessage }: {
 
   return <div className="availability-picker">
     <div className="availability-options">
-      <div className="field"><label htmlFor={`${id}-servicio`}>Servicio</label><select id={`${id}-servicio`} value={serviceId} onChange={event => {
+      <div className="field"><label htmlFor={`${id}-servicio`}>Servicio</label><select disabled={!hydrated} id={`${id}-servicio`} value={serviceId} onChange={event => {
         setServiceId(event.target.value); setBarber(''); setSlot(null);
       }}>{options.map(option => <option key={option.id} value={option.id}>{option.name}</option>)}</select></div>
-      <div className="field"><label htmlFor={`${id}-barbero`}>Barbero</label><select id={`${id}-barbero`} value={barber} onChange={event => {
+      <div className="field"><label htmlFor={`${id}-barbero`}>Barbero</label><select disabled={!hydrated} id={`${id}-barbero`} value={barber} onChange={event => {
         setBarber(event.target.value); setSlot(null);
       }}>
         <option value="">Sin preferencia</option>

@@ -1,3 +1,4 @@
+import { appOrigin, canonicalOrigin } from './app-url';
 import { z } from 'zod';
 import { demoMode } from './demo-config';
 import { adminCredentialKey } from './security';
@@ -33,31 +34,46 @@ export function securitySecret() {
 
 export function paymentConfig() {
   if (demoMode()) return null;
-  if (!process.env.MERCADO_PAGO_ACCESS_TOKEN) return null;
-  const config = z.object({
-    token: text,
-    secret: text.min(16),
-    merchantId: z.string().regex(/^\d+$/),
+  const result = z.object({
+    token: z.string().regex(/^[\w.-]{16,512}$/),
+    secret: z.string().regex(/^\S{16,512}$/),
+    merchantId: z.string().regex(/^[1-9]\d{0,19}$/),
     mode: z.enum(['sandbox', 'production']),
-  }).parse({
+  }).safeParse({
     token: process.env.MERCADO_PAGO_ACCESS_TOKEN,
     secret: process.env.MERCADO_PAGO_WEBHOOK_SECRET,
     merchantId: process.env.MERCADO_PAGO_MERCHANT_ID,
     mode: process.env.MERCADO_PAGO_MODE,
   });
-  if (config.mode === 'production' && (!production() || !config.token.startsWith('APP_USR-'))) {
-    throw Error('Production payment credentials are restricted to Vercel production');
-  }
-  if (config.mode === 'sandbox' && !config.token.startsWith('TEST-')) {
-    throw Error('Sandbox requires official Mercado Pago test credentials');
-  }
-  return config;
+  if (!result.success || (result.data.mode === 'production') !== production() ||
+      result.data.secret === result.data.token) return null;
+  return result.data;
+}
+
+// Only pre-existing embedded checkouts use a browser key.
+export function orderConfig() {
+  try {
+    const config = paymentConfig();
+    const publicKey = process.env.MERCADO_PAGO_PUBLIC_KEY?.trim();
+    if (!config || !publicKey || publicKey === config.token ||
+        !/^[\w-]{16,180}$/.test(publicKey) || publicKey === config.secret) return null;
+    return { ...config, publicKey };
+  } catch { return null; }
 }
 
 export function paymentAvailable() {
   if (demoMode()) return Boolean(process.env.DATABASE_URL);
-  try { return Boolean(paymentConfig()); }
-  catch { return false; }
+  const config = paymentConfig();
+  if (!config || process.env.MERCADO_PAGO_CHECKOUT !== 'pro_orders' || (process.env.CRON_SECRET?.length ?? 0) < 32) return false;
+  try {
+    const origin = appOrigin();
+    return config.mode === 'production' ? origin === canonicalOrigin :
+      origin !== canonicalOrigin && (origin.startsWith('https://') || /^http:\/\/localhost:\d+$/.test(origin));
+  } catch { return false; }
+}
+
+export function canReconcile() {
+  return demoMode() ? paymentAvailable() : Boolean(paymentConfig());
 }
 
 export function mediaConfig() {

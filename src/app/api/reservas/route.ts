@@ -1,7 +1,10 @@
 import { z } from 'zod';
+import { demoMode } from '@/lib/demo-config';
 import { cookies } from 'next/headers';
 import { limit, recentCookie, recentOptions, requireOrigin } from '@/lib/auth';
 import { bookingInput, reserve } from '@/lib/bookings';
+import { checkMerchant } from '@/lib/orders';
+import { paymentAvailable } from '@/lib/config';
 import { checkout } from '@/lib/payments';
 import { errorResponse, Problem } from '@/lib/problem';
 import { bookingBody } from '@/lib/request-body';
@@ -14,10 +17,14 @@ export async function POST(req: Request) {
     const origin = await requireOrigin();
     await limit('booking', 18, 900);
     const input = bookingInput.parse(await bookingBody(req));
+    if (!demoMode() && input.method !== 'shop' && paymentAvailable()) {
+      try { await checkMerchant(); }
+      catch { throw new Problem('Mercado Pago no está disponible. Elige pago en el local si aparece esa opción.', 503); }
+    }
     const { appointment, token } = await reserve(input);
     let url: string | undefined;
     // The return cookie must be set by the origin that receives the payment callback.
-    if (appointment.status === 'HELD' && origin === appOrigin()) {
+    if (demoMode() && appointment.status === 'HELD' && origin === appOrigin()) {
       try {
         const payment = await checkout(token);
         (await cookies()).set(recentCookie(payment.attemptId), token, recentOptions());

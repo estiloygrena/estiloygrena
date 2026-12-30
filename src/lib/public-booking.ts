@@ -13,7 +13,7 @@ import { operationalSettings } from './settings';
 type BookingSettings = Awaited<ReturnType<typeof operationalSettings>>;
 type BarberChoice = { id: string; name: string };
 export type BookingOption = { id: string; name: string; description: string; price: number; duration: number;
-  online: boolean; shop: boolean; due: number; barbers: BarberChoice[] };
+  online: boolean; full: boolean; shop: boolean; due: number; barbers: BarberChoice[] };
 export type BookingPreset = { serviceId?: string; barberId?: string; slot?: { day: string; minute?: number }; changed?: boolean };
 
 type BookableService = Service & { barbers: { barber: BarberChoice }[] };
@@ -24,9 +24,9 @@ function bookingOptions(services: BookableService[], settings: BookingSettings):
   return services.flatMap(service => {
     if (!service.active || service.consultationOnly || service.priceCents === null || !service.barbers.length) return [];
     const methods = offer(service, settings, online);
-    if (!methods.shop && !methods.online) return [];
+    if (!methods.shop && !methods.online && !methods.full) return [];
     return [{ id: service.id, name: service.name, description: service.description, price: service.priceCents,
-      duration: service.durationMinutes, ...methods, barbers: service.barbers.map(row => row.barber) }];
+      duration: service.durationMinutes, online: methods.online, full: methods.full, due: methods.due, shop: methods.shop, barbers: service.barbers.map(row => row.barber) }];
   });
 }
 

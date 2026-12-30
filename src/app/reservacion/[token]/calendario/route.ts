@@ -21,6 +21,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ token: 
     `UID:${current.reference}@estilo-y-grena`, `SEQUENCE:${current.calendarSequence}`, `DTSTAMP:${time(current.updatedAt)}`,
     `DTSTART:${time(current.startsAt)}`, `DTEND:${time(current.endsAt)}`,
     `SUMMARY:${ics(config.name)} · ${ics(current.serviceName)}`, `LOCATION:${ics(config.address)}`,
+    `DESCRIPTION:Folio ${ics(current.reference)} · ${ics(config.directions)}`,
     'STATUS:CONFIRMED', 'END:VEVENT', 'END:VCALENDAR', ''].map(fold).join('\r\n');
   return new Response(text, { headers: { 'Content-Type': 'text/calendar; charset=utf-8',
     'Content-Disposition': 'attachment; filename="estilo-y-grena.ics"', 'Cache-Control': 'no-store' } });

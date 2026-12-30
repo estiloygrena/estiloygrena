@@ -1,9 +1,10 @@
-import { randomUUID } from 'node:crypto';
+import { enqueue } from './outbox';
 import { z } from 'zod';
-import { paymentConfig } from './config';
+import { paymentAvailable, paymentConfig } from './config';
 import { appUrl } from './app-url';
 import { db, serialized, type Db } from './db';
 import { audit, effectiveStatus, privateAppointment } from './bookings';
+import { operationalSettings } from './settings';
 import { ledger } from './rules';
 import { canHonorHold, expireHolds } from './schedule';
 import { checkoutLink, exactCents } from './payment-security';
@@ -36,71 +37,37 @@ async function api(path: string, body?: unknown, options?: { key?: string; inclu
   return res.json() as Promise<unknown>;
 }
 
-const preferenceResponse = z.object({ id: z.string().min(1), init_point: z.url(), sandbox_init_point: z.url().optional() });
 const demoPreference = (id: string) => `demo:${id}`;
-const demoCheckout = (id: string) => appUrl(`/pago/demo/${id}`);
 
-export async function checkout(token: string) {
-  const config = demoMode() ? null : provider();
-  const owner = randomUUID();
-  const claim = await serialized(async (tx, now) => {
+export async function checkout(token: string, generation = 0) {
+  if (!demoMode()) {
+    const legacy = await serialized(async (tx, now) => {
+      const current = await privateAppointment(token, tx);
+      if (!current?.attempt || current.attempt.flow !== 'legacy') return null;
+      if (!paymentAvailable() || !current.attempt.preferenceId || effectiveStatus(current, now) !== 'HELD' ||
+          current.causedAttention || current.transactions.some(t => t.status !== 'FAILED') ||
+          !(await operationalSettings(tx)).onlineEnabled || !await canHonorHold(tx, current, now)) {
+        throw new Problem('Este apartado ya no admite pagos. Revisa el estado de tu cita.', 409);
+      }
+      const url = checkoutLink(current.attempt.checkoutUrl ?? undefined, provider().mode);
+      if (!url) throw new Problem('No pudimos verificar el enlace de pago.', 409);
+      return { url, attemptId: current.attempt.id };
+    });
+    if (legacy) return legacy;
+    const { openProCheckout } = await import('./pro-checkout');
+    return openProCheckout(token, generation);
+  }
+  requireDemoDatabase(process.env.DATABASE_URL);
+  return serialized(async (tx, now) => {
     const current = await privateAppointment(token, tx);
-    if (!current?.attempt || !current.expiresAt || effectiveStatus(current, now) !== 'HELD') {
+    if (!current?.attempt || effectiveStatus(current, now) !== 'HELD' || !await canHonorHold(tx, current, now)) {
       throw new Problem('El apartado ya no está disponible.', 409);
     }
-    if (!await canHonorHold(tx, current, now)) {
-      await tx.appointment.update({ where: { id: current.id }, data: { status: 'EXPIRED', paymentStatus: 'UNPAID' } });
-      return null;
-    }
-    if (current.attempt.checkoutUrl) {
-      const url = config ? checkoutLink(current.attempt.checkoutUrl, config.mode)
-        : current.attempt.preferenceId === demoPreference(current.attempt.id) ? demoCheckout(current.attempt.id) : null;
-      if (!url) throw new Problem('El enlace de pago ya no está disponible. Contacta a la barbería.', 502);
-      return { current, url, now };
-    }
-    if (current.attempt.leaseUntil && current.attempt.leaseUntil > now) throw new Problem('El pago se está preparando. Intenta de nuevo en unos segundos.', 409);
-    await tx.paymentAttempt.update({ where: { id: current.attempt.id }, data: { leaseOwner: owner, leaseUntil: new Date(now.getTime() + 20_000) } });
-    return { current, url: null, now };
+    const attemptId = current.attempt.id;
+    const url = appUrl(`/pago/demo/${attemptId}`);
+    await tx.paymentAttempt.update({ where: { id: attemptId }, data: { preferenceId: demoPreference(attemptId), checkoutUrl: url } });
+    return { url, attemptId };
   });
-  if (!claim) throw new Problem('La barbería actualizó sus horarios. El apartado ya no está disponible.', 409);
-  const attemptId = claim.current.attempt!.id;
-  if (claim.url) return { url: claim.url, attemptId };
-  const returnUrl = appUrl(`/pago/resultado?referencia=${attemptId}`);
-  try {
-    const data = config ? preferenceResponse.parse(await api('/checkout/preferences', {
-      items: [{ id: claim.current.serviceId, title: claim.current.serviceName, quantity: 1, currency_id: 'MXN', unit_price: claim.current.requiredCents / 100 }],
-      external_reference: attemptId,
-      back_urls: { success: returnUrl, pending: returnUrl, failure: returnUrl },
-      ...(returnUrl.startsWith('https://') ? {
-        auto_return: 'approved',
-        notification_url: appUrl('/api/mercado-pago/webhook?source_news=webhooks'),
-      } : {}),
-      ...(claim.current.email ? { payer: { email: claim.current.email } } : {}),
-      expires: true, expiration_date_from: claim.now.toISOString(), expiration_date_to: claim.current.expiresAt!.toISOString(),
-      binary_mode: true, payment_methods: { excluded_payment_types: [{ id: 'ticket' }, { id: 'bank_transfer' }, { id: 'atm' }] },
-    })) : { id: demoPreference(attemptId), init_point: demoCheckout(attemptId) };
-    const url = config ? checkoutLink(config.mode === 'sandbox' ? data.sandbox_init_point : data.init_point, config.mode) : data.init_point;
-    if (!url) {
-      throw new Problem('Mercado Pago devolvió un enlace no válido.', 502);
-    }
-    const ready = await serialized(async (tx, now) => {
-      const current = await privateAppointment(token, tx);
-      if (!current?.attempt || current.attempt.leaseOwner !== owner || effectiveStatus(current, now) !== 'HELD') {
-        throw new Problem('El apartado ya no está disponible.', 409);
-      }
-      if (!await canHonorHold(tx, current, now)) {
-        await tx.appointment.update({ where: { id: current.id }, data: { status: 'EXPIRED', paymentStatus: 'UNPAID' } });
-        return null;
-      }
-      await tx.paymentAttempt.update({ where: { id: attemptId }, data: { preferenceId: data.id, checkoutUrl: url, leaseOwner: null, leaseUntil: null } });
-      return { url, attemptId };
-    });
-    if (!ready) throw new Problem('La barbería actualizó sus horarios. El apartado ya no está disponible.', 409);
-    return ready;
-  } catch (error) {
-    await db().paymentAttempt.updateMany({ where: { id: attemptId, leaseOwner: owner }, data: { leaseOwner: null, leaseUntil: null } });
-    throw error;
-  }
 }
 
 const providerId = z.union([z.string().regex(/^\d{1,25}$/), z.number().int().safe().nonnegative()]).transform(String);
@@ -119,19 +86,25 @@ const providerPayment = z.object({
   refunds: z.array(providerRefund).nullish(),
 });
 
-async function updatePaymentSummary(tx: Db, appointmentId: string, now: Date, options: { approved?: boolean; dispute?: boolean } = {}) {
+export async function updatePaymentSummary(tx: Db, appointmentId: string, now: Date, options: { approved?: boolean; dispute?: boolean; receipt?: string; refund?: string } = {}) {
   const current = await tx.appointment.findUniqueOrThrow({ where: { id: appointmentId }, include: { transactions: true } });
   const status = effectiveStatus(current, now);
   const totals = ledger(current.transactions, current.priceCents, status === 'HELD');
-  const fundedHold = options.approved && status === 'HELD' && totals.paid >= current.requiredCents && current.requiredCents > 0;
+  const fundedHold = options.approved && !totals.disputed && !options.dispute && status === 'HELD' && totals.paid >= current.requiredCents && current.requiredCents > 0;
   const nextStatus = fundedHold ? await canHonorHold(tx, current, now) ? 'CONFIRMED' : 'EXPIRED' : status;
   const onlineCaptures = current.transactions.filter(p => p.provider === 'MERCADO_PAGO' && p.status === 'CAPTURED' && p.amountCents > p.refundedCents);
-  const needsReview = Boolean(options.dispute) || totals.paid > current.priceCents || onlineCaptures.length > 1 || totals.reversed > 0 ||
+  const needsReview = Boolean(options.dispute) || totals.disputed > 0 || totals.paid > current.priceCents || onlineCaptures.length > 1 || totals.reversed > 0 ||
     (totals.paid > 0 && (nextStatus === 'EXPIRED' || nextStatus === 'CANCELLED')) ||
     (nextStatus === 'CONFIRMED' && totals.paid < current.requiredCents);
-  await tx.appointment.update({ where: { id: current.id }, data: {
+  const changed = current.status !== nextStatus || current.paymentStatus !== totals.status || options.receipt || options.refund || options.dispute;
+  if (!changed) return totals;
+  const saved = await tx.appointment.update({ where: { id: current.id }, data: {
     status: nextStatus, paymentStatus: totals.status, causedAttention: needsReview || current.causedAttention,
   } });
+  if (fundedHold && nextStatus === 'CONFIRMED') await enqueue(tx, saved, 'confirmed', now);
+  else if (options.receipt && !needsReview) await enqueue(tx, saved, 'paid', now, options.receipt);
+  if (needsReview && !current.causedAttention && !options.refund) await enqueue(tx, saved, 'review', now);
+  if (options.refund) await enqueue(tx, saved, 'refund', now, options.refund);
   return totals;
 }
 
@@ -177,7 +150,7 @@ export async function syncPayment(paymentId: string, eventId?: string, dispute =
     const finish = (outcome: string, id = eventId) => id && tx.webhookEvent.upsert({
       where: { id }, update: { outcome }, create: { id, providerId: paymentId, outcome },
     });
-    if (!attempt || data.id !== paymentId || data.collector_id !== config.merchantId || data.currency_id !== 'MXN' ||
+    if (!attempt || attempt.flow !== 'legacy' || data.id !== paymentId || data.collector_id !== config.merchantId || data.currency_id !== 'MXN' ||
         data.live_mode !== (config.mode === 'production') || amountCents !== attempt.amountCents ||
         providerRefunded < 0 || providerRefunded > amountCents) {
       await finish('VERIFY_DETAILS', eventId ?? `review:${paymentId}`);
@@ -193,7 +166,7 @@ export async function syncPayment(paymentId: string, eventId?: string, dispute =
       await finish('VERIFY_DETAILS', eventId ?? `review:${paymentId}`);
       return;
     }
-    if (existing && (existing.providerUpdatedAt! > updated || existing.providerUpdatedAt?.getTime() === updated.getTime() &&
+    if (existing && (existing.status === 'CHARGEBACK' && status !== 'CHARGEBACK' || existing.providerUpdatedAt! > updated || existing.providerUpdatedAt?.getTime() === updated.getTime() &&
         ((existing.status === 'CAPTURED' && status !== 'CHARGEBACK' && status !== 'CAPTURED') ||
           (existing.status === 'CHARGEBACK' && status !== 'CHARGEBACK')))) {
       await finish('STALE');
@@ -212,6 +185,9 @@ export async function syncPayment(paymentId: string, eventId?: string, dispute =
         status, amountCents, refundedCents, providerUpdatedAt: updated, occurredAt: new Date(data.date_approved ?? data.date_created) },
       update: { status, refundedCents, providerUpdatedAt: updated, occurredAt: new Date(data.date_approved ?? data.date_created) },
     });
+    if (dispute || data.status === 'in_mediation') {
+      await tx.paymentTransaction.update({ where: { id: transaction.id }, data: { disputed: true } });
+    }
     for (const refund of data.refunds ?? []) {
       const cents = exactCents(refund.amount);
       if (cents <= 0 || cents > amountCents || (refund.status && refund.status !== 'approved')) continue;
@@ -222,7 +198,9 @@ export async function syncPayment(paymentId: string, eventId?: string, dispute =
     }
     await updateRefundBalance(tx, transaction.id);
     await updatePaymentSummary(tx, attempt.appointmentId, now, {
-      approved: data.status === 'approved' && !dispute, dispute: dispute || data.status === 'in_mediation',
+      approved: data.status === 'approved' && !dispute && !refundedCents,
+      receipt: data.status === 'approved' && !refundedCents && existing?.status !== 'CAPTURED' ? transaction.id : undefined,
+      dispute: dispute || data.status === 'in_mediation',
     });
     await tx.webhookEvent.updateMany({ where: { providerId: paymentId, outcome: 'VERIFY_DETAILS' }, data: { outcome: 'APPLIED' } });
     await finish('APPLIED');
@@ -240,6 +218,12 @@ export async function reconcileAttempt(attemptId: string) {
       await updatePaymentSummary(tx, attempt.appointmentId, now, { approved: payment?.provider === 'DEMO' && payment.status === 'CAPTURED' });
       await tx.paymentAttempt.update({ where: { id: attemptId }, data: { reconciledAt: now } });
     });
+    return;
+  }
+  const record = await db().paymentAttempt.findUniqueOrThrow({ where: { id: attemptId } });
+  if (record.flow === 'orders' || record.flow === 'pro_orders') {
+    const { reconcileOrders } = await import('./orders');
+    await reconcileOrders(attemptId);
     return;
   }
   const data = z.object({ results: z.array(z.object({ id: providerId })) }).parse(
@@ -280,28 +264,39 @@ export async function syncChargeback(caseId: string, eventId: string) {
   });
 }
 
-export async function recordCash(id: string, cents: number, key: string, actor: string) {
+export async function recordCash(id: string, cents: number, key: string, actor: string, expectedBalance?: number) {
   return serialized(async (tx, now) => {
     const current = await tx.appointment.findUniqueOrThrow({ where: { id }, include: { transactions: true } });
     const cashId = `cash:${key}`;
     if (current.transactions.some(line => line.providerId === cashId)) return;
     const balance = ledger(current.transactions, current.priceCents, false).balance;
+    if (expectedBalance !== undefined && expectedBalance !== balance) throw new Problem('Cambió el saldo. Actualiza la cita.', 409);
+    if (current.causedAttention || current.transactions.some(t => t.disputed || t.status === 'PENDING') ||
+        await tx.paymentRefund.findFirst({ where: { transaction: { appointmentId: id }, completedAt: null }, select: { id: true } })) {
+      throw new Problem('Concilia los movimientos pendientes antes de cobrar el saldo.', 409);
+    }
     if (!['CONFIRMED', 'COMPLETED', 'NO_SHOW'].includes(current.status) || cents > balance || cents <= 0) {
       throw new Problem('El pago excede el saldo o la cita ya no admite cobros.', 409);
     }
     await tx.paymentTransaction.create({ data: { appointmentId: id, amountCents: cents, provider: 'CASH', providerId: cashId, status: 'CAPTURED', occurredAt: now } });
-    await updatePaymentSummary(tx, id, now);
+    await updatePaymentSummary(tx, id, now, { receipt: cashId });
     await audit(tx, actor, 'payment.cash', id);
   });
 }
 
-export async function refundPayment(transactionId: string, cents: number, key: string, actor: string) {
+export async function refundPayment(transactionId: string, cents: number, key: string, actor: string, expectedRefunded?: number) {
   const claim = await serialized(async (tx) => {
-    const payment = await tx.paymentTransaction.findUniqueOrThrow({ where: { id: transactionId }, include: { refunds: true } });
+    const payment = await tx.paymentTransaction.findUniqueOrThrow({ where: { id: transactionId }, include: { refunds: true, cardOrder: true } });
     const prior = await tx.paymentRefund.findUnique({ where: { id: key } });
     if (prior && (prior.transactionId !== transactionId || prior.amountCents !== cents)) throw new Problem('Ya se usó esa solicitud.', 409);
+    if (prior && !prior.completedAt && (payment.disputed || payment.status !== 'CAPTURED' || payment.refundedCents !== prior.baselineCents)) {
+      throw new Problem('El pago cambió. Concilia la operación antes de reintentar.', 409);
+    }
     if (!prior) {
-      if (payment.provider !== 'MERCADO_PAGO' || payment.status !== 'CAPTURED' || cents <= 0 ||
+      if (payment.disputed || (expectedRefunded !== undefined && payment.refundedCents !== expectedRefunded)) {
+        throw new Problem('El pago cambió. Revisa el saldo y los reclamos antes de reembolsar.', 409);
+      }
+      if (payment.provider !== 'MERCADO_PAGO' || payment.status !== 'CAPTURED' || (payment.cardOrder && payment.cardOrder.state !== 'CAPTURED') || cents <= 0 ||
         cents > payment.amountCents - payment.refundedCents || payment.refunds.some(refund => !refund.completedAt)) {
         throw new Problem('No se puede aplicar ese reembolso. Revisa el importe o la solicitud pendiente.', 409);
       }
@@ -311,6 +306,11 @@ export async function refundPayment(transactionId: string, cents: number, key: s
     return { payment, done: Boolean(prior?.completedAt) };
   });
   if (claim.done) return;
+  if (claim.payment.cardOrder) {
+    const { refundOrder } = await import('./orders');
+    await refundOrder(claim.payment.cardOrder, claim.payment, cents, key);
+    return;
+  }
   const body = cents === claim.payment.amountCents ? {} : { amount: cents / 100 };
   const refund = createdRefund.parse(await api(`/v1/payments/${claim.payment.providerId}/refunds`, body, { key }));
   if (refund.payment_id !== claim.payment.providerId || exactCents(refund.amount) !== cents) {
@@ -326,7 +326,7 @@ export async function refundPayment(transactionId: string, cents: number, key: s
       providerId: `mp:${refund.id}`, completedAt: new Date(refund.date_created ?? now),
     } });
     await updateRefundBalance(tx, transactionId, request.baselineCents === null ? 0 : request.baselineCents + cents);
-    await updatePaymentSummary(tx, claim.payment.appointmentId, now);
+    await updatePaymentSummary(tx, claim.payment.appointmentId, now, { refund: key });
     await audit(tx, actor, 'payment.refund.complete', claim.payment.appointmentId);
   });
 }
