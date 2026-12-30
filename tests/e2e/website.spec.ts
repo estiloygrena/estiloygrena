@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { randomInt, randomUUID } from 'node:crypto';
 import { readFile, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
+import { brand } from '../../src/lib/brand';
 import { hmac } from '../../src/lib/security';
 import { addDays, dayKey } from '../../src/lib/dates';
 
@@ -83,6 +84,8 @@ test('shop booking, private calendar, changes, and cancellation', async ({ page 
     await page.screenshot({ path: info.outputPath(`calendario-${width}.png`), fullPage: true, animations: 'disabled' });
   }
   await review();
+  await expect(page.locator('.details-list')).toContainText(brand.address);
+  await expect(page.getByRole('radio', { name: 'Pagar en el local' })).toBeChecked();
   await page.setViewportSize({ width: 390, height: 844 });
   await page.screenshot({ path: info.outputPath('revision-movil.png'), fullPage: true, animations: 'disabled' });
   let managementHref: string | undefined;
@@ -96,10 +99,12 @@ test('shop booking, private calendar, changes, and cancellation', async ({ page 
   const manageUrl = page.url();
   expect(new URL(manageUrl).origin).toBe(origin);
   expect(managementHref).toBe(manageUrl);
+  await expect(page.locator('.details-list')).toContainText(brand.address);
+  await expect(page.getByRole('main').getByRole('link', { name: 'Cómo llegar' })).toHaveAttribute('href', brand.directions);
   const icsHref = await page.getByRole('link', { name: 'Agregar al calendario' }).getAttribute('href');
   const event = (await (await page.request.get(icsHref!)).text()).replace(/\r\n /g, '');
   expect(event).toContain('BEGIN:VEVENT');
-  expect(event).toContain('312-2');
+  expect(event).toContain(`LOCATION:${brand.address.replaceAll(',', '\\,')}\r\n`);
   expect(event).toMatch(/DTSTART:\d{8}T\d{6}Z/);
   await expect(page.getByRole('link', { name: 'Google Calendar' })).toHaveAttribute('href', /America%2FMonterrey/);
   await expect(page.getByRole('link', { name: 'Outlook' })).toHaveAttribute('href', /312-2/);
@@ -137,6 +142,8 @@ test('Checkout Pro redirects on mobile and recovers without cookies using only a
   await expect(page.getByRole('radio', { name: 'Pagar en el local' })).toBeChecked();
   await page.getByRole('radio', { name: /Pagar el total/ }).check();
   await expect(page.getByRole('button', { name: /Apartar y pagar .350/ })).toBeDisabled();
+  await expect(page.locator('dl').filter({ hasText: 'Saldo en el local' })).toContainText('$0.00');
+  await page.locator('main').screenshot({ path: info.outputPath('total-movil.png'), animations: 'disabled' });
   await page.getByRole('radio', { name: /Pagar anticipo/ }).check();
   await page.getByRole('checkbox').check();
   await expect(page.getByRole('button', { name: /Apartar y pagar .105/ })).toBeEnabled();
@@ -147,6 +154,7 @@ test('Checkout Pro redirects on mobile and recovers without cookies using only a
   await page.getByRole('button', { name: /Apartar y pagar .105/ }).click();
   await expect(page.getByRole('timer')).toBeVisible();
   const privateUrl = page.url();
+  await page.locator('main').screenshot({ path: info.outputPath('apartado-movil.png'), animations: 'disabled' });
   await page.getByRole('button', { name: /Pagar .105.*Mercado Pago/ }).click();
   await expect(page.getByText('Checkout de prueba')).toBeVisible();
   const data = JSON.parse(await readFile(file, 'utf8'));
@@ -201,6 +209,8 @@ test('Checkout Pro redirects on mobile and recovers without cookies using only a
   await expect(page.getByRole('heading', { name: 'Historial de pagos' })).toBeVisible();
   await page.getByText('Registrar pago en efectivo', { exact: true }).click();
   await expect(page.locator('details[open]').getByLabel('Importe en MXN')).toHaveValue('245');
+  const history = page.getByRole('heading', { name: 'Historial de pagos' }).locator('..');
+  await history.screenshot({ path: info.outputPath('liquidar-saldo.png'), animations: 'disabled' });
   await page.getByRole('button', { name: 'Registrar efectivo' }).click();
   await expect(page.getByText('Efectivo · $245.00')).toBeVisible();
   await expect(page.getByText('Registrar pago en efectivo', { exact: true })).toHaveCount(0);
@@ -209,13 +219,15 @@ test('Checkout Pro redirects on mobile and recovers without cookies using only a
   const refund = page.getByRole('button', { name: 'Confirmar reembolso en Mercado Pago' });
   await page.locator('details[open]').getByLabel('Importe en MXN').fill('50');
   await page.getByRole('checkbox', { name: /Confirmo el importe/ }).check();
+  await history.screenshot({ path: info.outputPath('autorizar-reembolso.png'), animations: 'disabled' });
   await refund.click();
   await expect(page.getByText('Reembolsado $50.00')).toBeVisible();
+  await history.screenshot({ path: info.outputPath('historial-pagos.png'), animations: 'disabled' });
   await page.goto(privateUrl);
   await expect(page.locator('.details-list')).toContainText('Reembolso parcial');
 });
 
-test('enables the three payment choices for one service in the admin editor', async ({ page }) => {
+test('enables the three payment choices for one service in the admin editor', async ({ page }, info) => {
   test.skip(!hasDb, 'Requires isolated PLAYWRIGHT_DATABASE_URL');
   await page.goto('/admin/login');
   await page.getByLabel('Usuario').fill('test-owner');
@@ -243,6 +255,8 @@ test('enables the three payment choices for one service in the admin editor', as
   await edit.getByLabel(/Ofrecer también pago en barbería/).check();
   await edit.getByRole('button', { name: 'Guardar cambios' }).click();
   await expect(edit.getByRole('status')).toContainText('Cambios guardados');
+  await expect(edit).toContainText('Anticipo de $105.00');
+  await edit.screenshot({ path: info.outputPath('metodos-admin.png'), animations: 'disabled' });
   const review = await chooseBooking(page, name, label);
   await review();
   await expect(page.getByRole('radio', { name: 'Pagar en el local' })).toBeChecked();

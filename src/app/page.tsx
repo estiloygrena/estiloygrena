@@ -21,7 +21,8 @@ const list = new Intl.ListFormat('es-MX');
 export async function generateMetadata(): Promise<Metadata> {
   const { settings } = await publicContent();
   const title = `Cortes de cabello en Guadalupe, N.L. | ${settings.name}`;
-  return { ...pageMetadata(title, settings.description, '/'), title: { absolute: title } };
+  const description = settings.description.includes(settings.address) ? settings.description : `${settings.description} ${settings.address}`;
+  return { ...pageMetadata(title, description, '/'), title: { absolute: title } };
 }
 
 export default async function Home() {

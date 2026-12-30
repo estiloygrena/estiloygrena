@@ -1,4 +1,5 @@
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
+import { brand } from '../../src/lib/brand';
 import { dayKey } from '../../src/lib/dates';
 
 const hasDb = Boolean(process.env.PLAYWRIGHT_DATABASE_URL);
@@ -108,6 +109,9 @@ test('admin routes, filters, status controls and paused booking', async ({ page 
       await expect(section.getByLabel(/Enviar avisos a clientes/)).toBeChecked();
       await section.screenshot({ path: info.outputPath('integraciones.png'), animations: 'disabled' });
     }
+  }
+  for (const field of ['address', 'directions', 'mapEmbed'] as const) {
+    await expect(page.locator(`input[name="${field}"]`)).toHaveValue(brand[field]);
   }
   const toggle = page.getByLabel('Aceptar nuevas reservaciones en línea');
   await toggle.uncheck();

@@ -56,7 +56,9 @@ for (const [route, file, heading] of [
       await expect(map).toHaveAttribute('src', /^https:\/\/www\.google\.com\/maps\/embed\?pb=/);
       await expect(map).toHaveAttribute('loading', 'lazy');
       await expect(page.getByRole('main').getByRole('link', { name: 'Abrir en Google Maps' })).toBeVisible();
-      await page.getByText('Ver mapa con el pin anterior').click();
+      await expect(map).toBeHidden();
+      await page.getByText('Ver mapa con el pin anterior', { exact: true }).click();
+      await expect(map).toBeVisible();
       await map.scrollIntoViewIfNeeded();
       const frame = await (await map.elementHandle())?.contentFrame();
       await frame?.waitForURL(/^https:\/\/www\.google\.com\/maps\/embed/, { waitUntil: 'load', timeout: 8_000 }).catch(() => {});
@@ -251,6 +253,8 @@ test('simulate approval, retry a rejection, leave a hold pending and expire it',
   await native.close();
   await expect(page.getByRole('heading', { name: 'Apartado vencido' })).toBeVisible();
   await page.getByRole('link', { name: 'Ver mi cita' }).click();
+  await expect(page).toHaveURL(/\/reservacion\/[a-f0-9]{64}$/);
+  await expect(page.getByText('El horario de prueba ya se liberó.')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Continuar al pago' })).toHaveCount(0);
   expect(accidentalRequests).toEqual([]);
 });

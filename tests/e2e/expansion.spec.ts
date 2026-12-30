@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { brand } from '../../src/lib/brand';
 import { randomUUID } from 'node:crypto';
 
 const hasDb = Boolean(process.env.PLAYWRIGHT_DATABASE_URL);
@@ -28,14 +29,29 @@ for (const [route, name, artifact] of [
       await expect(page.locator('meta[property="og:title"]')).toHaveAttribute('content', name);
       await expect(page.locator('.catalog-photos')).toHaveCount(0);
     }
-    if (route === '/ubicacion') {
+    if (route === '/') {
+      const schema = JSON.parse(await page.locator('script[type="application/ld+json"]').textContent() ?? '{}');
+      expect(schema).toMatchObject({
+        '@type': 'HairSalon', hasMap: brand.directions,
+        address: { streetAddress: 'Gral. Plutarco Elías Calles 312-2, La Fuente', postalCode: '67154',
+          addressLocality: 'Guadalupe', addressRegion: 'Nuevo León', addressCountry: 'MX' },
+      });
+    }
+    if (route === '/privacidad') await expect(page.locator('main')).toContainText(brand.address);
+    if (route === '/' || route === '/ubicacion') {
+      await expect(page.locator('main address')).toHaveText(brand.address);
+      await expect(page.locator('footer address')).toHaveText(brand.address);
+      await expect(page.getByRole('link', { name: 'Abrir en Google Maps' })).toHaveAttribute('href', brand.directions);
+      await expect(page.getByRole('link', { name: 'Cómo llegar' })).toHaveAttribute('href', brand.directions);
+      await expect(page.locator('meta[name="description"]')).toHaveAttribute('content', /312-2, La Fuente, 67154 Guadalupe/);
       const map = page.getByTitle('Ubicación de Estilo y Greña');
       await expect(map).toHaveAttribute('loading', 'lazy');
-      await expect(map).toHaveAttribute('src', 'https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d3595.702631338661!2d-100.23888740000001!3d25.681150499999998!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x8662eb00694a3979%3A0xd8a886bc1beafee7!2sEstilo%20y%20Gre%C3%B1a!5e0!3m2!1ses-419!2smx!4v1797448067511!5m2!1ses-419!2smx');
-      await expect(page.locator('main address')).toHaveText('Gral. Plutarco Elías Calles 312-2, La Fuente, 67154 Guadalupe, N.L.');
-      await expect(page.locator('main').getByRole('link', { name: 'Abrir en Google Maps' })).toHaveAttribute('href', /25\.6811505,-100\.2388874/);
+      await expect(map).toHaveAttribute('src', brand.mapEmbed);
+      await expect(map).toBeHidden();
+      await page.getByText('Ver mapa con el pin anterior', { exact: true }).click();
+      await expect(map).toBeVisible();
       await expect(page.getByText('Nos mudamos a La Fuente.')).toBeVisible();
-      await page.getByText('Ver mapa con el pin anterior').click();
+      await expect(page.locator('meta[property="og:description"]')).toHaveAttribute('content', /312-2/);
       await map.scrollIntoViewIfNeeded();
       await expect(page.locator('meta[property="og:description"]')).toHaveAttribute('content', /312-2/);
       const frame = await (await map.elementHandle())?.contentFrame();
