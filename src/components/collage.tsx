@@ -32,9 +32,9 @@ function CollageImage({ photo, index, sizes, quality, eager = false }: {
 }) {
   const style = { objectPosition: `${photo.x}% clamp(0%, ${photo.y}% + var(--crop-offset-y, 0%), 100%)` };
   return photo.src.startsWith('/')
-    ? <Image src={photo.src} alt="" fill sizes={sizes} fetchPriority={index === 0 ? 'high' : undefined} quality={quality} style={style} loading={eager ? 'eager' : 'lazy'}/>
+    ? <Image src={photo.src} alt="" fill sizes={sizes} fetchPriority={index < 2 ? 'high' : undefined} quality={quality} style={style} loading={eager ? 'eager' : 'lazy'}/>
     : <MediaImage src={photo.src} fallback={originalCollage[index % originalCollage.length].src} alt="" fill
-      sizes={sizes} quality={quality} style={style} loading={eager ? 'eager' : 'lazy'}/>;
+      sizes={sizes} fetchPriority={index < 2 ? 'high' : undefined} quality={quality} style={style} loading={eager ? 'eager' : 'lazy'}/>;
 }
 
 export function Collage({ items }: { items?: Photo[] }) {

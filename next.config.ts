@@ -19,6 +19,7 @@ const config: NextConfig = {
   experimental: { agentUpgrade: false, serverActions: { bodySizeLimit: '4mb' } },
   images: { remotePatterns: remote?.protocol === 'https:' ? ['/media/**', '/gallery/cortes/**'].map(pathname =>
     ({ protocol: 'https' as const, hostname: remote.hostname, port: '', pathname, search: '' })) : [],
+    imageSizes: [32, 48, 64, 96, 128, 160, 192, 256, 320, 384, 480, 512],
     qualities: [65, 75, 85], maximumRedirects: 0, maximumResponseBody: 4_000_000 },
   async headers() {
     return [

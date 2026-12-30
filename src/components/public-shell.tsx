@@ -15,7 +15,7 @@ export function Wordmark({ surface, alt = brand.name, eager = false }: {
   surface: 'light' | 'dark'; alt?: string; eager?: boolean;
 }) {
   return <Image src={surface === 'light' ? blackLogo : whiteLogo} alt={alt} className="brand-logo"
-    unoptimized loading={eager ? 'eager' : undefined}/>;
+    sizes={surface === 'light' ? '64px' : '(max-width: 480px) 108px, 144px'} quality={85} loading={eager ? 'eager' : undefined}/>;
 }
 export function Header({ info }: { info: Info }) {
   return <header className="site-header">

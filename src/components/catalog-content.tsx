@@ -12,6 +12,7 @@ export function CoverPhoto({ photo, className = 'catalog-cover', sizes = '(max-w
 }) {
   return <figure className={className}>
     <MediaImage src={photo.src} alt={photo.alt} fallback={photo.fallback} fill sizes={sizes}
+      loading={className === 'menu-portrait' ? 'eager' : 'lazy'} fetchPriority={className === 'menu-portrait' ? 'high' : undefined}
       style={{ objectPosition: `${photo.x}% ${photo.y}%` }} unavailable={<span className="photo-unavailable">Foto no disponible</span>}/>
   </figure>;
 }

@@ -24,6 +24,8 @@ test(`public photography and navigation at ${widths.length} widths`, async ({ pa
     const tiles = collage.locator('.collage-tile img:visible');
     const expectedCount = width <= 1000 ? 12 : 14;
     await expect(tiles).toHaveCount(expectedCount);
+    await expect(tiles.nth(1)).toHaveAttribute('fetchpriority', 'high');
+    await expect(page.locator('.hero-panel .brand-logo')).toHaveAttribute('srcset', /_next\/image/);
     const photos = await tiles.evaluateAll(images =>
       new Set(images.map(img => new URL((img as HTMLImageElement).src).searchParams.get('url'))).size);
     expect(photos).toBe(expectedCount);

@@ -29,7 +29,7 @@ export function Gallery({ photos, initiallyExpanded = false, sizes = '(max-width
           dialog.current?.showModal();
         }}>
         <span className="portfolio-frame">
-          <MediaImage src={photo.src} fallback={photo.fallback} alt={photo.alt} fill sizes={sizes}
+          <MediaImage src={photo.src} fallback={photo.fallback} alt={photo.caption && photo.caption !== photo.alt ? photo.alt : ''} fill sizes={sizes}
             loading={initiallyExpanded && i < 2 ? 'eager' : 'lazy'} style={{ objectPosition: `${photo.x}% ${photo.y}%` }}
             unavailable={<span className="photo-unavailable">Foto no disponible</span>}/>
         </span>
