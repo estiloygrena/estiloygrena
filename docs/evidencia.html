@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="es-MX">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Estilo y Greña · Reservas y pagos en prueba</title>
+<style>
+*{box-sizing:border-box}html{scroll-padding-top:1rem}body{margin:0;color:#151515;background:#faf9f6;font:16px/1.48 system-ui,sans-serif}main,nav,.head{max-width:1220px;margin:auto;padding-inline:clamp(18px,4vw,60px)}header,footer{background:#080808;color:white}nav,.head{display:flex;align-items:center;justify-content:space-between;gap:20px}nav{padding-block:20px;border-bottom:1px solid #444;font-size:14px}nav div{display:flex;flex-wrap:wrap;gap:16px}a{color:inherit;text-underline-offset:.22em}h1,h2,h3,p{margin:0}h1,h2,h3{letter-spacing:-.04em;line-height:1.07}h1{font-size:clamp(42px,5vw,72px);max-width:9em}h2{font-size:clamp(30px,4vw,48px)}h3{font-size:21px}p{max-width:67ch;margin-top:12px}.head{padding-block:42px;gap:40px}.head img{display:block;width:100%}.head>a{flex:0 0 51%}.head p{color:#dedede}.head small,figcaption small{display:block;font-size:12px;text-transform:uppercase;font-weight:700;letter-spacing:.12em;margin-bottom:15px}section{padding-block:48px;border-bottom:1px solid #bbb}section p{color:#53504b}.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:32px 24px;margin-top:26px}figure{margin:0;min-width:0}.shot{display:grid;place-items:center;padding:12px;background:#e9e6e0;cursor:zoom-in;overflow:hidden}.shot img{display:block;width:100%;height:100%;max-height:540px;object-fit:contain}#cliente .shot{height:clamp(380px,43vw,560px)}#cliente figure:last-child{grid-column:1/-1}#panel .grid{grid-template-columns:repeat(2,minmax(0,1fr))}#panel .shot{height:365px}.shot:hover,.shot:focus-visible{outline:3px solid currentColor;outline-offset:3px}figcaption{padding:15px 0 4px}figcaption p{font-size:15px;margin-top:7px}figcaption small{margin-bottom:6px;color:#625b51}footer{padding:24px;text-align:center;font-size:14px}dialog{padding:0;border:0;width:min(95vw,1510px);max-height:95vh;background:#252525;color:white}dialog::backdrop{background:#000c}dialog img{display:block;max-width:100%;margin:auto}dialog div{background:#111;position:sticky;top:0;padding:12px;display:flex;align-items:center;justify-content:space-between;gap:10px}button{border:1px solid #777;padding:10px 16px;color:white;background:none;font:inherit;cursor:pointer}body:has(dialog[open]){overflow:hidden}
+@media(max-width:760px){.head{display:block}.head>a{display:block;margin-top:24px}.grid,#panel .grid{grid-template-columns:1fr}#panel .shot,#cliente .shot{height:auto}.shot img{max-height:640px}.head{padding-block:30px}nav{align-items:flex-start}}
+</style>
+</head>
+<body>
+<header><nav><strong>Estilo y Greña</strong><div><a href="#cliente">Cliente</a><a href="#panel">Administración</a><a href="social/collage-chat.jpg">Miniatura</a></div></nav>
+<div class="head"><div><small>Guadalupe, N.L. · Pruebas locales</small><h1>De la reserva al saldo en cero</h1><p>17 capturas del sitio en funcionamiento con datos ficticios. Los cobros y reembolsos se simularon. Abre cada imagen para verla a tamaño completo.</p></div>
+<a href="../public/images/estilo-y-grena.jpg"><img src="../public/images/estilo-y-grena.jpg" alt="Tarjeta social de Estilo y Greña con el logotipo blanco y ocho cortes"></a></div>
+</header><main>
+<section id="cliente"><h2>La cita en el celular</h2><p>El pago en el local confirma en el momento. Al elegir anticipo o pago total, el cliente ve la vigencia del apartado antes de ir a Mercado Pago.</p><div class="grid">
+<figure><a class="shot" href="screenshots/checkout-pro/calendario-390.png"><img loading="lazy" src="screenshots/checkout-pro/calendario-390.png" alt="Fecha y hora"></a><figcaption><small>Cita · 01</small><h3>Fecha y hora</h3><p>Disponibilidad por servicio y barbero.</p></figcaption></figure>
+<figure><a class="shot" href="screenshots/checkout-pro/revision-movil.png"><img loading="lazy" src="screenshots/checkout-pro/revision-movil.png" alt="Pago en el local"></a><figcaption><small>Cita · 02</small><h3>Pago en el local</h3><p>Se muestra el total pendiente, con $0 por pagar hoy.</p></figcaption></figure>
+<figure><a class="shot" href="screenshots/checkout-pro/confirmacion-movil.png"><img loading="lazy" src="screenshots/checkout-pro/confirmacion-movil.png" alt="Confirmación local"></a><figcaption><small>Cita · 03</small><h3>Confirmación local</h3><p>Folio, calendario y administración de la cita.</p></figcaption></figure>
+<figure><a class="shot" href="screenshots/checkout-pro/anticipo-movil.png"><img loading="lazy" src="screenshots/checkout-pro/anticipo-movil.png" alt="Anticipo de $105"></a><figcaption><small>Cita · 04</small><h3>Anticipo de $105</h3><p>El saldo de $245 se paga en el local.</p></figcaption></figure>
+<figure><a class="shot" href="screenshots/checkout-pro/total-movil.png"><img loading="lazy" src="screenshots/checkout-pro/total-movil.png" alt="Pago total de $350"></a><figcaption><small>Cita · 05</small><h3>Pago total de $350</h3><p>Se solicita aceptar las condiciones de la nueva selección.</p></figcaption></figure>
+<figure><a class="shot" href="screenshots/checkout-pro/apartado-movil.png"><img loading="lazy" src="screenshots/checkout-pro/apartado-movil.png" alt="Antes de salir a pagar"></a><figcaption><small>Cita · 06</small><h3>Antes de salir a pagar</h3><p>Hora límite, cuenta regresiva y enlace para retomar la cita.</p></figcaption></figure>
+<figure><a class="shot" href="screenshots/checkout-pro/pago-pendiente.png"><img loading="lazy" src="screenshots/checkout-pro/pago-pendiente.png" alt="Pago en verificación"></a><figcaption><small>Cita · 07</small><h3>Pago en verificación</h3><p>La cita sigue apartada hasta el vencimiento. Se evita un segundo pago.</p></figcaption></figure>
+<figure><a class="shot" href="screenshots/checkout-pro/retorno-movil.png"><img loading="lazy" src="screenshots/checkout-pro/retorno-movil.png" alt="Regreso sin cookies"></a><figcaption><small>Cita · 08</small><h3>Regreso sin cookies</h3><p>El permiso firmado muestra el folio y los importes sin dar acceso para modificar la cita.</p></figcaption></figure>
+<figure><a class="shot" href="screenshots/checkout-pro/anticipo-escritorio.png"><img loading="lazy" src="screenshots/checkout-pro/anticipo-escritorio.png" alt="Revisión en escritorio"></a><figcaption><small>Cita · 09</small><h3>Revisión en escritorio</h3><p>Las tres opciones y el desglose de la misma cita de prueba.</p></figcaption></figure>
+</div></section>
+<section id="panel"><h2>Administración y caja</h2><p>La configuración de prueba permite verificar la cuenta, activar opciones por servicio y revisar abonos. Las pantallas muestran información ficticia.</p><div class="grid">
+<figure><a class="shot" href="screenshots/checkout-pro/configuracion-1440.png"><img loading="lazy" src="screenshots/checkout-pro/configuracion-1440.png" alt="Reservaciones y pagos"></a><figcaption><small>Panel · 01</small><h3>Reservaciones y pagos</h3><p>Controles generales de la agenda y los métodos de pago.</p></figcaption></figure>
+<figure><a class="shot" href="screenshots/checkout-pro/integraciones.png"><img loading="lazy" src="screenshots/checkout-pro/integraciones.png" alt="Integraciones y avisos"></a><figcaption><small>Panel · 02</small><h3>Integraciones y avisos</h3><p>Validación de cuenta y configuración de avisos en el servidor de prueba.</p></figcaption></figure>
+<figure><a class="shot" href="screenshots/checkout-pro/metodos-admin.png"><img loading="lazy" src="screenshots/checkout-pro/metodos-admin.png" alt="Métodos por servicio"></a><figcaption><small>Panel · 03</small><h3>Métodos por servicio</h3><p>Anticipo del 30 % para un servicio de prueba. Se habilitan pago local y pago total.</p></figcaption></figure>
+<figure><a class="shot" href="screenshots/checkout-pro/pagos-1440.png"><img loading="lazy" src="screenshots/checkout-pro/pagos-1440.png" alt="Conciliación"></a><figcaption><small>Panel · 04</small><h3>Conciliación</h3><p>Vista del panel de pagos antes de generar movimientos.</p></figcaption></figure>
+<figure><a class="shot" href="screenshots/checkout-pro/liquidar-saldo.png"><img loading="lazy" src="screenshots/checkout-pro/liquidar-saldo.png" alt="Registrar $245 en el local"></a><figcaption><small>Panel · 05</small><h3>Registrar $245 en el local</h3><p>El anticipo ya aparece en el historial. El equipo registra solo el saldo.</p></figcaption></figure>
+<figure><a class="shot" href="screenshots/checkout-pro/cita-admin.png"><img loading="lazy" src="screenshots/checkout-pro/cita-admin.png" alt="Saldo en cero"></a><figcaption><small>Panel · 06</small><h3>Saldo en cero</h3><p>Suma de los $105 en línea y los $245 en el local.</p></figcaption></figure>
+<figure><a class="shot" href="screenshots/checkout-pro/autorizar-reembolso.png"><img loading="lazy" src="screenshots/checkout-pro/autorizar-reembolso.png" alt="Confirmar un reembolso"></a><figcaption><small>Panel · 07</small><h3>Confirmar un reembolso</h3><p>El administrador acepta el importe de $50 en la simulación.</p></figcaption></figure>
+<figure><a class="shot" href="screenshots/checkout-pro/historial-pagos.png"><img loading="lazy" src="screenshots/checkout-pro/historial-pagos.png" alt="Historial después del reembolso"></a><figcaption><small>Panel · 08</small><h3>Historial después del reembolso</h3><p>Se conservan ambos abonos y el movimiento de devolución.</p></figcaption></figure>
+</div></section>
+</main><footer>Estilo y Greña · 30 de diciembre de 2026 · Sin cargos reales</footer>
+<dialog aria-labelledby="shot-title"><div><strong id="shot-title"></strong><button type="button">Cerrar</button></div><img alt=""></dialog>
+<script>
+const viewer = document.querySelector('dialog')
+document.querySelectorAll('.shot').forEach(link => link.addEventListener('click', e => {
+  if (!viewer.showModal || e.ctrlKey || e.metaKey || e.shiftKey) return
+  e.preventDefault()
+  viewer.querySelector('strong').textContent = link.firstElementChild.alt
+  viewer.querySelector('img').src = link.href
+  viewer.querySelector('img').alt = link.firstElementChild.alt
+  viewer.showModal()
+  viewer.scrollTop = 0
+}))
+viewer.querySelector('button').onclick = () => viewer.close()
+</script></body></html>

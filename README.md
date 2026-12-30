@@ -1,5 +1,7 @@
 # Estilo y Greña
 
+See the [production checklist](docs/checklist-produccion.md), [screenshot gallery](docs/evidencia.html), [activation and tests](docs/production-readiness.md), [audit](docs/integrations-audit.md), [lifecycle](docs/booking-lifecycle.md), [Orders](docs/mercado-pago-setup.md) and [WhatsApp](docs/whatsapp-setup.md) before enabling either provider.
+
 ## Complete local preview
 
 ```sh
@@ -50,7 +52,7 @@ The existing Neon installation uses `DATABASE_SCHEMA=estilo`. Public booking is 
 - Prisma connects through a small PostgreSQL pool. Deploy with a Neon pooler URL for server traffic and use the direct URL for migrations. Database sessions use UTC. Public booking and administrative scheduling both apply `America/Monterrey` and display dates and currency in `es-MX`.
 - Reservation creation, cancellation, rescheduling, payment confirmation and schedule edits use a common PostgreSQL transaction lock. The server uses the configured 15-, 30- or 60-minute start interval. PostgreSQL validates the local quarter-hour grid and stored service duration and excludes overlapping occupied periods for each barber, including preparation and cleanup. Public and administrative calendars use the same availability rules. Expired holds release their slots before reuse.
 - The price, duration, preparation time, cleanup time and required online amount are saved with each appointment. Booking references are random and private management tokens are stored as hashes. The application checks customer policy windows server-side and audits booking and administrative changes.
-- Mercado Pago Checkout Pro preferences redirect to hosted checkout. The return screen derives its status from the appointment tied to a scoped cookie. The webhook authenticates the notification, reads the payment from Mercado Pago, checks merchant, currency, mode, amount and reference, and acknowledges completed processing with HTTP 200. A payment received after the hold expired or after a schedule change made the slot unusable goes to reconciliation. Refunds require an authenticated admin. An approved refund is saved immediately with its provider ID, and older payment snapshots cannot reduce the refunded balance.
+- New online bookings use redirected Mercado Pago Checkout Pro through manual Orders when explicitly enabled. POST /webhooks and the historical alias share one signed event queue. Pre-existing Preferences and embedded Orders retain separate settlement paths. Database jobs deliver authorized WhatsApp notices and reconcile outstanding orders.
 - The server derives a keyed credential digest from the owner username and password. Administrator cookies are signed and backed by hashed, expiring session records. Password rotation invalidates previous sessions. Signing out revokes the stored session. Availability requests for changes carry the management token in a request header. Public routes keep working from local content when the database is unavailable. Booking and admin writes still require PostgreSQL.
 - R2 stores only public media. Sharp decodes images, enforces pixel and file limits, removes metadata and converts to WebP while preserving color. A replacement is published only after upload and a successful database write.
 
@@ -69,6 +71,8 @@ The existing Neon installation uses `DATABASE_SCHEMA=estilo`. Public booking is 
 | `202612060010_business_hours` | Owner-approved weekly hours |
 | `202612090011_service_durations` | Preserves 30- and 90-minute services with starts still on the hour |
 | `202612090012_operational_calendar` | Configurable starts and buffers, inherited business hours, media captions and featured photos, barber photos, and explicit related haircuts |
+| `202612160013_orders_notifications` | Official location, card orders, pending events, consent, notification jobs and delivery receipts |
+| `202612300014_checkout_pro` | Optional full payment, frozen checkout terms, hosted links, disputes and service revisions |
 
 Run `npm run db:migrate` with a role that owns the dedicated application database and can enable `btree_gist`. Reconnect the application pool after the UTC migration. To verify the configuration on a new connection, run `SHOW TimeZone;` and expect `UTC`. Run `npm run db:migrate:dev` only on a development database when authoring a migration. Review migration SQL and verify it on a Neon branch before applying it to production.
 
@@ -87,16 +91,19 @@ The imported Neon installation uses `DATABASE_SCHEMA=estilo`. Its original table
 | `AUTH_SECRET` | Required for booking and admin. Generate it locally with the command above. Use a different secret per environment. |
 | `ADMIN_USERNAME`, `ADMIN_PASSWORD` | Private server-only values required for admin access. Choose the owner username and password. |
 | `DEMO_MODE` | Development-only. Leave `false` for real data. `npm run demo` supplies its own isolated configuration. |
+| `MERCADO_PAGO_CHECKOUT` | Leave blank until the provider and one-minute jobs have been verified. Set `pro_orders` to allow new hosted orders. |
+| `MERCADO_PAGO_PUBLIC_KEY` | Used only by the historical sandbox adapter. Redirects and status checks require no browser key. |
+| `WHATSAPP_*` | Optional server credentials and switches. See .env.example and docs/whatsapp-setup.md. |
 | `MERCADO_PAGO_MODE` | Required for online payments. Set `sandbox` in test and `production` for an approved live deployment. |
 | `MERCADO_PAGO_ACCESS_TOKEN` | Required for online payments. In **Mercado Pago Developers → Tus integraciones → application → Credenciales de prueba / producción**, copy the server-side **Access Token**. |
-| `MERCADO_PAGO_MERCHANT_ID` | Required for online payments. Use the numeric seller **User ID** shown in the app's integration details for production, or the seller account’s User ID under **Cuentas de prueba** for sandbox. It must match the payment API’s `collector_id`. |
+| `MERCADO_PAGO_MERCHANT_ID` | Required for online payments. Use the numeric seller **User ID** shown in the app's integration details for production, or the seller account’s User ID under **Cuentas de prueba** for sandbox. It must match the Orders API’s `user_id`. |
 | `MERCADO_PAGO_WEBHOOK_SECRET` | Required for online payments. Save the webhook in the matching environment under **Tus integraciones → application → Webhooks**, then reveal its signing secret. |
 | `R2_ACCOUNT_ID`, `R2_BUCKET_NAME` | Required for R2 uploads. In **Cloudflare → R2 Object Storage → Overview**, copy the account ID and the bucket name. |
 | `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | Required for R2 uploads. Use **R2 → Manage API Tokens**. Create an **Object Read & Write** token scoped to this bucket and copy the two S3 credentials. |
 | `R2_PUBLIC_BASE_URL` | Required for R2 uploads. In the bucket’s **Settings → Custom Domains**, attach a dedicated public HTTPS hostname and use its root URL. Set it before building. |
-| `CRON_SECRET` | Optional. Generate a separate random secret of at least 32 characters to authorize daily cleanup and reconciliation. |
+| `CRON_SECRET` | Required for scheduled jobs. Use a separate random secret of at least 32 characters for maintenance, order reconciliation and delivery. |
 
-Leave `NEXT_PUBLIC_APP_URL` unset for the first Vercel deployment. The app uses `https://${VERCEL_PROJECT_PRODUCTION_URL}` in Production and `https://${VERCEL_URL}` in Preview. Keep **Enable access to System Environment Variables** enabled in the project. Local development defaults to `http://localhost:3000`. Set a custom origin for the intended environment and redeploy when you want it used for canonical URLs, customer links, and payment callbacks. [Vercel system environment variables](https://vercel.com/docs/environment-variables/system-environment-variables)
+Set `NEXT_PUBLIC_APP_URL=https://www.estiloygrena.com` in Production. Use a separate public HTTPS Preview origin for sandbox returns. Canonicals and the sitemap always use the production host. Keep **Enable access to System Environment Variables** enabled. [Vercel system environment variables](https://vercel.com/docs/environment-variables/system-environment-variables)
 
 Set separate credentials and databases for local, preview and production. Vercel Production accepts `estilo_production` for fresh installations or the imported `neondb` with `DATABASE_SCHEMA=estilo`. Vercel Preview requires `estilo_preview`; give it a separate database and bucket without copied customer records. Production payment tokens are restricted to Vercel production. Keep all credentials out of source control and server logs. Rotate credentials by replacing the environment values and redeploying. Rotating the owner credential or `AUTH_SECRET` invalidates admin sessions. Existing customer links remain valid because their hashes remain in the database.
 
@@ -112,15 +119,9 @@ Set separate credentials and databases for local, preview and production. Vercel
 
 [Cloudflare R2 S3 setup](https://developers.cloudflare.com/r2/get-started/s3/) · [Cloudflare R2 public buckets](https://developers.cloudflare.com/r2/buckets/public-buckets/)
 
-### Mercado Pago
+### Mercado Pago and WhatsApp
 
-1. Create a Mexican Checkout Pro integration. In an isolated preview, set the sandbox mode, official test access token, test application webhook secret and test seller/collector ID. Configure a stable publicly reachable HTTPS URL for the preview receiver. Test the buyer and seller under different test accounts.
-2. In **Tus integraciones → Webhooks**, register `https://YOUR-DOMAIN/api/mercado-pago/webhook` for **Pagos** and **Contracargos**. Use the event simulator to check delivery and follow with a buyer test checkout. Exempt the webhook path from Vercel preview authentication if it is enabled, or configure an isolated HTTPS tunnel to a test instance.
-3. Confirm that an approved payment in MXN confirms a still-active hold and that rejected or pending payments do not. Verify expiration, duplicate delivery, the deposit balance, and a sandbox refund. Use **Pagos** or **Consultar Mercado Pago** on the appointment to recover missed updates.
-4. When authorized to activate live payments, replace the credentials with production values in Vercel Production, set the mode to `production`, redeploy and register the production webhook. Only then enable Mercado Pago in **Configuración**.
-5. Use fixed or percentage deposits or full online payment per service. A service can separately offer payment at the shop. Checkout excludes delayed payment methods and the preference expires with the hold. Late, duplicate or mismatched payments are reviewed in the dashboard. Refunds require explicit administrative action.
-
-[Checkout Pro preference API](https://www.mercadopago.com.mx/developers/en/reference/online-payments/checkout-pro-preferences/create-preference/post) · [Webhook configuration](https://www.mercadopago.com.mx/developers/en/docs/checkout-pro-preferences/payment-notifications) · [Refund API](https://www.mercadopago.com.mx/developers/en/reference/online-payments/checkout-pro-preferences/create-refund/post)
+Use [Checkout Pro via Orders](docs/mercado-pago-setup.md) for new payments. Configure [Cloud API and scheduled jobs](docs/whatsapp-setup.md) before enabling notifications. The daily maintenance cron alone is insufficient.
 
 ### Owner setup
 
@@ -130,6 +131,8 @@ Set separate credentials and databases for local, preview and production. Vercel
 4. In **Configuración**, set the start interval, booking window, minimum notice, preparation and cleanup times, hold duration and cancellation or rescheduling cutoffs. Enable the approved payment methods and use **Aceptar nuevas reservaciones en línea** to control new appointments. Existing customers can manage appointments within the applicable policy. In the calendar's day view, choose an available time to prefill a manual appointment. Open the appointment to manage its status and record cash received.
 
 ## Testing
+
+Run `npm run test:isolated` for a temporary embedded PostgreSQL upgrade and Vitest run. Use `npm run test:isolated -- --browser` for a separate local database, Next production build and Playwright run.
 
 ```sh
 npm run typecheck
@@ -154,11 +157,11 @@ Playwright artifacts are in `test-results/`. The suite checks public layouts at 
 ## Deploy on Vercel
 
 1. Use separate Neon Preview and Production databases. Configure Preview with a database named `estilo_preview`. For this existing catalog, configure Production with the migrated database and `DATABASE_SCHEMA=estilo`. Copy the matching pooled and direct connections.
-2. From a secure terminal with the target database URLs and schema set, run `npm ci`, `npm run db:migrate` and `npm run db:init`. Configure a separate `AUTH_SECRET`, `ADMIN_USERNAME` and `ADMIN_PASSWORD` in each Vercel environment.
-3. Create a Vercel project with the Next.js preset, the project root as Root Directory and `npm run build` as Build Command. Use Node.js 22.x or a compatible later version. Enable system environment variables and set the matching Preview and Production credentials. Vercel assigns the deployment domains. Deploy a preview from the linked Git repository or run `npx vercel@latest` from this directory.
-4. In Preview, check `/admin/login`, configure a test service, staff and hours, then test a cash booking and an R2 upload. When Mercado Pago sandbox credentials are available, verify the webhook, checkout, cancellation and refund handling with the sandbox account.
-5. Review the policy text and confirm the owner’s prices, hours and staff. Deploy the checked build to the identified production project through Vercel or `npx vercel@latest --prod`. Verify the public calendar, in-person payment and owner login on the production domain. When Mercado Pago is approved for activation and its credentials are available, register the production webhook, verify its delivery and enable the payment method in **Configuración**.
-6. Set `CRON_SECRET` if using daily maintenance. The included route expires holds, checks recent pending payments and removes expired sessions, old rate limits and unreferenced media. Slot reuse and normal payment confirmation also work between runs.
+2. Follow the [release and rollback procedure](docs/production-readiness.md). Back up first. Check the target branch and schema with `npx prisma migrate status`. Apply migrations 13 and 14 only with approval. Use `db:init` only for a brand new installation.
+3. Configure the Next.js preset at the repository root, Node.js 22.x, `npm ci` and `npm run build`. Enable system environment variables and use separate Preview and Production credentials. Confirm the linked Vercel project, canonical domain and plan.
+4. In Preview, test the public routes, owner login, media, local bookings and [Checkout Pro acceptance checklist](docs/mercado-pago-setup.md) with synthetic data and official test credentials.
+5. Schedule authenticated GET /api/jobs every minute. Preserve daily /api/maintenance. Confirm actual deliveries and the registered POST https://www.estiloygrena.com/webhooks before opening online payments. With approval, enable one service at a time. Leave MERCADO_PAGO_CHECKOUT empty during rollout until verified.
+6. Run `npm run social` to rebuild both social cards, crops and icons. Review [route coverage, screenshots and release evidence](docs/release-2026-12-30.md).
 
 ### Backup, recovery and troubleshooting
 

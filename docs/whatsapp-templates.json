@@ -1,0 +1,264 @@
+[
+  {
+    "name": "eg_confirmed_v1",
+    "language": "es_MX",
+    "category": "UTILITY",
+    "components": [
+      {
+        "type": "BODY",
+        "text": "Tu cita en Estilo y Greña está confirmada para el {{1}} a las {{2}}. Servicio solicitado: {{3}}. Total: {{4}}. Pago: {{5}}. Te esperamos en {{6}}. Para dejar de recibir avisos, responde BAJA.",
+        "example": {
+          "body_text": [
+            [
+              "miércoles 20 de enero de 2027",
+              "13:30",
+              "Corte de cabello",
+              "$350.00 MXN",
+              "Pendiente en establecimiento",
+              "Gral. Plutarco Elías Calles 312-2, La Fuente, 67154 Guadalupe, N.L."
+            ]
+          ]
+        }
+      },
+      {
+        "type": "BUTTONS",
+        "buttons": [
+          {
+            "type": "URL",
+            "text": "Consultar cita",
+            "url": "https://example.org/reservacion/{{1}}",
+            "example": [
+              "https://example.org/reservacion/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "eg_reminder_v1",
+    "language": "es_MX",
+    "category": "UTILITY",
+    "components": [
+      {
+        "type": "BODY",
+        "text": "Te recordamos tu cita en Estilo y Greña el {{1}} a las {{2}} para {{3}}. Cómo llegar: {{4}}. Consulta los detalles o cambia tu cita con el botón de abajo.",
+        "example": {
+          "body_text": [
+            [
+              "miércoles 20 de enero de 2027",
+              "13:30",
+              "Corte de cabello",
+              "https://www.google.com/maps/dir/?api=1&destination=25.6811505,-100.2388874"
+            ]
+          ]
+        }
+      },
+      {
+        "type": "BUTTONS",
+        "buttons": [
+          {
+            "type": "URL",
+            "text": "Consultar cita",
+            "url": "https://example.org/reservacion/{{1}}",
+            "example": [
+              "https://example.org/reservacion/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "eg_moved_v1",
+    "language": "es_MX",
+    "category": "UTILITY",
+    "components": [
+      {
+        "type": "BODY",
+        "text": "Actualizamos tu cita en Estilo y Greña. La nueva fecha es el {{1}} a las {{2}} para {{3}}. Consulta los detalles de tu cita.",
+        "example": {
+          "body_text": [
+            [
+              "miércoles 20 de enero de 2027",
+              "13:30",
+              "Corte de cabello"
+            ]
+          ]
+        }
+      },
+      {
+        "type": "BUTTONS",
+        "buttons": [
+          {
+            "type": "URL",
+            "text": "Consultar cita",
+            "url": "https://example.org/reservacion/{{1}}",
+            "example": [
+              "https://example.org/reservacion/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "eg_cancelled_v1",
+    "language": "es_MX",
+    "category": "UTILITY",
+    "components": [
+      {
+        "type": "BODY",
+        "text": "Cancelamos tu cita en Estilo y Greña del {{1}} a las {{2}} para {{3}}. El horario se liberó. Puedes consultar el estado de tu pago en los detalles.",
+        "example": {
+          "body_text": [
+            [
+              "miércoles 20 de enero de 2027",
+              "13:30",
+              "Corte de cabello"
+            ]
+          ]
+        }
+      },
+      {
+        "type": "BUTTONS",
+        "buttons": [
+          {
+            "type": "URL",
+            "text": "Consultar cita",
+            "url": "https://example.org/reservacion/{{1}}",
+            "example": [
+              "https://example.org/reservacion/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "eg_paid_v1",
+    "language": "es_MX",
+    "category": "UTILITY",
+    "components": [
+      {
+        "type": "BODY",
+        "text": "Registramos tu pago en Estilo y Greña para el folio {{1}}. Importe pagado hasta ahora: {{2}}. Consulta el desglose de tu cita.",
+        "example": {
+          "body_text": [
+            [
+              "ABC123",
+              "$350.00 MXN"
+            ]
+          ]
+        }
+      },
+      {
+        "type": "BUTTONS",
+        "buttons": [
+          {
+            "type": "URL",
+            "text": "Consultar cita",
+            "url": "https://example.org/reservacion/{{1}}",
+            "example": [
+              "https://example.org/reservacion/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "eg_refund_v1",
+    "language": "es_MX",
+    "category": "UTILITY",
+    "components": [
+      {
+        "type": "BODY",
+        "text": "Registramos un reembolso de Estilo y Greña para el folio {{1}}. Total reembolsado: {{2}}. El plazo para verlo reflejado depende de tu banco.",
+        "example": {
+          "body_text": [
+            [
+              "ABC123",
+              "$100.00 MXN"
+            ]
+          ]
+        }
+      },
+      {
+        "type": "BUTTONS",
+        "buttons": [
+          {
+            "type": "URL",
+            "text": "Consultar cita",
+            "url": "https://example.org/reservacion/{{1}}",
+            "example": [
+              "https://example.org/reservacion/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "eg_review_v1",
+    "language": "es_MX",
+    "category": "UTILITY",
+    "components": [
+      {
+        "type": "BODY",
+        "text": "Necesitamos revisar el pago de tu cita en Estilo y Greña con folio {{1}}. Evita hacer otro pago. Consulta el estado de tu cita y contáctanos desde el enlace.",
+        "example": {
+          "body_text": [
+            [
+              "ABC123"
+            ]
+          ]
+        }
+      },
+      {
+        "type": "BUTTONS",
+        "buttons": [
+          {
+            "type": "URL",
+            "text": "Consultar cita",
+            "url": "https://example.org/reservacion/{{1}}",
+            "example": [
+              "https://example.org/reservacion/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "eg_business_v1",
+    "language": "es_MX",
+    "category": "UTILITY",
+    "components": [
+      {
+        "type": "BODY",
+        "text": "Aviso de agenda de Estilo y Greña. Movimiento: {{1}}. Folio: {{2}}. Fecha de la cita: {{3}} a las {{4}}. Revisa el registro en administración.",
+        "example": {
+          "body_text": [
+            [
+              "Cita confirmada",
+              "ABC123",
+              "miércoles 20 de enero de 2027",
+              "13:30"
+            ]
+          ]
+        }
+      },
+      {
+        "type": "BUTTONS",
+        "buttons": [
+          {
+            "type": "URL",
+            "text": "Ver agenda",
+            "url": "https://example.org/admin/citas"
+          }
+        ]
+      }
+    ]
+  }
+]
