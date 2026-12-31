@@ -20,10 +20,10 @@ type BookableService = Service & { barbers: { barber: BarberChoice }[] };
 
 function bookingOptions(services: BookableService[], settings: BookingSettings): BookingOption[] {
   if (!settings.bookingEnabled) return [];
-  const online = settings.onlineEnabled && paymentAvailable();
+  const provider = paymentAvailable();
   return services.flatMap(service => {
     if (!service.active || service.consultationOnly || service.priceCents === null || !service.barbers.length) return [];
-    const methods = offer(service, settings, online);
+    const methods = offer(service, settings, provider);
     if (!methods.shop && !methods.online && !methods.full) return [];
     return [{ id: service.id, name: service.name, description: service.description, price: service.priceCents,
       duration: service.durationMinutes, online: methods.online, full: methods.full, due: methods.due, shop: methods.shop, barbers: service.barbers.map(row => row.barber) }];

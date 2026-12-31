@@ -12,7 +12,7 @@ import { redirect } from 'next/navigation';
 import { revalidatePath, updateTag } from 'next/cache';
 import { z } from 'zod';
 import { requireAdmin, requireOrigin, limit, startSession, endSession } from '@/lib/auth';
-import { authConfig, paymentAvailable } from '@/lib/config';
+import { authConfig, paymentAvailable, paymentBlocker } from '@/lib/config';
 import { adminCredentialKey, fixedCompare } from '@/lib/security';
 import { errorMessage, Problem } from '@/lib/problem';
 import { db, serialized } from '@/lib/db';
@@ -218,8 +218,9 @@ async function saveBusiness(data: FormData, actor: string) {
       cancellationMinutes: int(data, 'cancellationMinutes', 0, 10080), rescheduleMinutes: int(data, 'rescheduleMinutes', 0, 10080),
       depositCents: cents(data, 'deposit') ?? 0, depositPercent: int(data, 'percent', 0, 100), allowReschedule: checked(data, 'allowReschedule'),
     };
-    if ('onlineEnabled' in values && values.onlineEnabled && !current.onlineEnabled && !paymentAvailable()) {
-      throw new Problem('Configura Mercado Pago antes de habilitar el pago en línea.');
+    if ('onlineEnabled' in values && values.onlineEnabled && !current.onlineEnabled) {
+      const blocker = paymentBlocker();
+      if (blocker) throw new Problem(blocker);
     }
     if ('defaultPolicy' in values && (values.defaultPolicy === 'FIXED' && !values.depositCents ||
         values.defaultPolicy === 'PERCENT' && !values.depositPercent)) {

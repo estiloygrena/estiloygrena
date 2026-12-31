@@ -3,7 +3,7 @@ import { db } from '@/lib/db';
 import { requireAdmin } from '@/lib/auth';
 import { money } from '@/lib/dates';
 import { settings } from '@/lib/settings';
-import { paymentAvailable } from '@/lib/config';
+import { paymentBlocker } from '@/lib/config';
 import { offer } from '@/lib/bookings';
 import { AdminForm } from '@/components/admin-form';
 import { AdminHeading, Check, Field, Select, TextArea, policyOptions, save } from '@/components/admin-fields';
@@ -19,7 +19,8 @@ export default async function Services() {
     db().galleryImage.findMany({ include: { asset: true }, orderBy: [{ active: 'desc' }, { position: 'asc' }, { alt: 'asc' }] }),
     settings(),
   ]);
-  const provider = paymentAvailable();
+  const blocker = paymentBlocker();
+  const provider = blocker === null;
   function paymentSummary(item: typeof services[number]) {
     if (item.consultationOnly || item.priceCents === null) {
       return 'Solo cotización. Para aceptar citas, acuerda el precio y la duración, desmarca «Solo consulta o cotización» y asigna un barbero activo.';
@@ -32,7 +33,7 @@ export default async function Services() {
       online && due < item.priceCents && 'Anticipo de ' + money(due),
       (full || (online && due === item.priceCents)) && 'Pago total de ' + money(item.priceCents)].filter(Boolean);
     const note = policy !== 'IN_SHOP' && (!provider || !config.onlineEnabled)
-      ? ' El pago en línea está desactivado en Configuración o en el servidor.' : '';
+      ? ' ' + (blocker ?? 'Activa Habilitar Mercado Pago en Configuración y guarda los cambios.') : '';
     return (methods.length ? methods.join(' · ') : 'Revisa las formas de pago del servicio y la configuración general.') + note;
   }
   function editor(item?: typeof services[number]) {

@@ -32,22 +32,42 @@ export function securitySecret() {
   return secret;
 }
 
-export function paymentConfig() {
-  if (demoMode()) return null;
-  const result = z.object({
-    token: z.string().regex(/^[\w.-]{16,512}$/),
-    secret: z.string().regex(/^\S{16,512}$/),
-    merchantId: z.string().regex(/^[1-9]\d{0,19}$/),
+// Hosted checkout and reconciliation share credentials. A paused checkout must
+// still accept signed notifications for earlier orders.
+function paymentCredentials() {
+  const parsed = z.object({
+    token: z.string().trim().regex(/^[\w.-]{16,512}$/),
+    secret: z.string().trim().regex(/^\S{16,512}$/),
+    merchantId: z.string().trim().regex(/^[1-9]\d{0,19}$/),
     mode: z.enum(['sandbox', 'production']),
   }).safeParse({
     token: process.env.MERCADO_PAGO_ACCESS_TOKEN,
     secret: process.env.MERCADO_PAGO_WEBHOOK_SECRET,
     merchantId: process.env.MERCADO_PAGO_MERCHANT_ID,
-    mode: process.env.MERCADO_PAGO_MODE,
+    mode: process.env.MERCADO_PAGO_MODE?.trim(),
   });
-  if (!result.success || (result.data.mode === 'production') !== production() ||
-      result.data.secret === result.data.token) return null;
-  return result.data;
+  const mode = production() ? 'production' : 'sandbox';
+  if (!parsed.success) {
+    const hints = {
+      token: 'Configura un MERCADO_PAGO_ACCESS_TOKEN válido del vendedor.',
+      secret: 'Configura MERCADO_PAGO_WEBHOOK_SECRET con la firma secreta de Webhooks.',
+      merchantId: 'Configura MERCADO_PAGO_MERCHANT_ID con el ID numérico del vendedor.',
+      mode: 'Establece MERCADO_PAGO_MODE=' + mode + ' para este entorno.',
+    };
+    const fields = new Set(parsed.error.issues.map(issue => issue.path[0] as keyof typeof hints));
+    return { config: null, reason: [...fields].map(field => hints[field]).join(' ') };
+  }
+  if (parsed.data.mode !== mode) {
+    return { config: null, reason: 'Establece MERCADO_PAGO_MODE=' + mode + ' para este entorno.' };
+  }
+  if (parsed.data.secret === parsed.data.token) {
+    return { config: null, reason: 'Usa la firma de Webhooks en MERCADO_PAGO_WEBHOOK_SECRET. Debe ser distinta del token.' };
+  }
+  return { config: parsed.data, reason: null };
+}
+
+export function paymentConfig() {
+  return demoMode() ? null : paymentCredentials().config;
 }
 
 // Only pre-existing embedded checkouts use a browser key.
@@ -61,15 +81,26 @@ export function orderConfig() {
   } catch { return null; }
 }
 
-export function paymentAvailable() {
-  if (demoMode()) return Boolean(process.env.DATABASE_URL);
-  const config = paymentConfig();
-  if (!config || process.env.MERCADO_PAGO_CHECKOUT !== 'pro_orders' || (process.env.CRON_SECRET?.length ?? 0) < 32) return false;
+// Admin-only diagnostics. Never include credential values in errors or public booking data.
+export function paymentBlocker(): string | null {
+  if (demoMode()) return process.env.DATABASE_URL ? null : 'Configura la base de datos de demostración.';
+  const { config, reason } = paymentCredentials();
+  if (!config) return reason;
+  if (process.env.MERCADO_PAGO_CHECKOUT?.trim() !== 'pro_orders') {
+    return 'Establece MERCADO_PAGO_CHECKOUT=pro_orders en el entorno de este despliegue.';
+  }
   try {
     const origin = appOrigin();
-    return config.mode === 'production' ? origin === canonicalOrigin :
-      origin !== canonicalOrigin && (origin.startsWith('https://') || /^http:\/\/localhost:\d+$/.test(origin));
-  } catch { return false; }
+    if (config.mode === 'production' ? origin === canonicalOrigin :
+      origin !== canonicalOrigin && (origin.startsWith('https://') || /^http:\/\/localhost:\d+$/.test(origin))) return null;
+  } catch { /* Report the required return URL below. */ }
+  return config.mode === 'production'
+    ? 'Establece NEXT_PUBLIC_APP_URL=' + canonicalOrigin + ' para recibir los retornos de Mercado Pago.'
+    : 'Usa un NEXT_PUBLIC_APP_URL de prueba con HTTPS o localhost, separado de producción.';
+}
+
+export function paymentAvailable() {
+  return paymentBlocker() === null;
 }
 
 export function canReconcile() {

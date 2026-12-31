@@ -266,6 +266,27 @@ test('enables the three payment choices for one service in the admin editor', as
   await expect(page.getByRole('radio', { name: /Pagar el total.*350/ })).toBeVisible();
 });
 
+test('admin can pause and restore hosted checkout without disabling shop payments', async ({ page }) => {
+  test.skip(!hasDb, 'Requires isolated PLAYWRIGHT_DATABASE_URL');
+  await page.goto('/admin/login');
+  await page.getByLabel('Usuario').fill('test-owner');
+  await page.getByLabel('Contraseña').fill('password-for-local-e2e-only');
+  await page.getByRole('button', { name: 'Iniciar sesión' }).click();
+  await expect(page.getByRole('heading', { name: 'Resumen' })).toBeVisible();
+  await page.goto('/admin/configuracion');
+  const form = page.locator('form').filter({ has: page.getByLabel('Habilitar Mercado Pago') });
+  const toggle = form.getByLabel('Habilitar Mercado Pago');
+  for (const enabled of [false, true]) {
+    await expect(toggle).toBeEnabled();
+    await toggle.setChecked(enabled);
+    await form.getByRole('button', { name: 'Guardar cambios' }).click();
+    await expect(form.getByRole('status')).toContainText('Cambios guardados');
+    await page.reload();
+    await expect(toggle).toBeChecked({ checked: enabled });
+    await expect(form.getByLabel('Habilitar pago en barbería')).toBeChecked();
+  }
+});
+
 test('admin login, catalog, hours, manual bookings, local gallery and logout', async ({ page, request }, info) => {
   test.skip(!hasDb, 'Requires isolated PLAYWRIGHT_DATABASE_URL');
   await page.goto('/admin/configuracion');

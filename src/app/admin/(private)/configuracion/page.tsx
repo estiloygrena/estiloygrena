@@ -8,14 +8,14 @@ import { Wordmark } from '@/components/public-shell';
 import { whatsappReady } from '@/lib/whatsapp-config';
 import { noticeLabels, type Notice } from '@/lib/templates';
 import Link from 'next/link';
-import { paymentAvailable, paymentConfig } from '@/lib/config';
+import { paymentBlocker, paymentConfig } from '@/lib/config';
 import { demoMode } from '@/lib/demo-config';
 
 export const metadata = { title: 'Configuración' };
 export default async function SettingsPage() {
   await requireAdmin();
   const config = await db().businessSettings.findUnique({ where: { id: 1 } }) ?? defaults;
-  const online = paymentAvailable();
+  const blocker = paymentBlocker();
   const demo = demoMode();
   const wa = whatsappReady();
   const failed = await db().notificationJob.findMany({ where: { status: 'FAILED' }, include: {
@@ -29,9 +29,12 @@ export default async function SettingsPage() {
           <p className="muted">Desactiva esta opción para pausar citas nuevas. La página y las citas existentes siguen disponibles.</p>
           <div className="actions"><Check name="allowInShop" label="Habilitar pago en barbería" value={config.allowInShop}/>
             <Check name="onlineEnabled" label={demo ? 'Habilitar pagos de prueba' : 'Habilitar Mercado Pago'}
-              value={config.onlineEnabled} disabled={!online && !config.onlineEnabled}/></div>
+              value={config.onlineEnabled} disabled={Boolean(blocker) && !config.onlineEnabled}/></div>
           {!demo && <p className="muted">La configuración general solo aplica a los servicios que la heredan. En Servicios puedes activar el anticipo y ofrecer también el total y el pago en el local.</p>}
-          {!online && <p className="muted">Mercado Pago no está configurado. Revisa las credenciales, el dominio, CRON_SECRET y MERCADO_PAGO_CHECKOUT antes de habilitarlo. Puedes aceptar pagos en barbería si están habilitados.</p>}
+          {blocker && <p className="notice" role="alert">{blocker} {!demo && 'Después de cambiar las variables en Vercel, vuelve a desplegar y recarga esta página.'}</p>}
+          {!demo && !blocker && <p className="muted">Checkout Pro por redirección · {config.onlineEnabled
+            ? 'Habilitado. Revisa en Servicios qué formas de pago ofrece cada ficha.'
+            : 'Disponible. Marca Habilitar Mercado Pago y guarda los cambios.'}</p>}
           <div className="form-grid">
             <Select name="startIntervalMinutes" label="Intervalo de inicio de citas" value={String(config.startIntervalMinutes)}
               options={[15, 30, 60].map(value => ({ id: String(value), name: `${value} minutos` }))}/>

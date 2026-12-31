@@ -1,7 +1,7 @@
 import { describe, expect, it, beforeAll, afterAll, afterEach, vi } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { db, serialized } from '@/lib/db';
-import { orderConfig, paymentAvailable, paymentConfig } from '@/lib/config';
+import { orderConfig, paymentAvailable, paymentBlocker, paymentConfig } from '@/lib/config';
 import { defaults } from '@/lib/settings';
 import { reserve, privateAppointment, changeAppointment, moveAppointment } from '@/lib/bookings';
 import { submitCard, syncOrder, reconcileOrder } from '@/lib/orders';
@@ -40,7 +40,7 @@ describe('Consent and templates', () => {
     } finally { vi.unstubAllEnvs(); }
   });
 
-  it('requires the exact production mode, canonical host, jobs and opt-in for hosted sales', () => {
+  it('requires a canonical host, matching mode and opt-in for hosted sales independently of jobs and Brick', () => {
     try {
       vi.stubEnv('VERCEL_ENV','production');
       vi.stubEnv('MERCADO_PAGO_ACCESS_TOKEN','isolated-synthetic-test-token');
@@ -50,7 +50,7 @@ describe('Consent and templates', () => {
       vi.stubEnv('MERCADO_PAGO_CHECKOUT','pro_orders');
       vi.stubEnv('CRON_SECRET',randomUUID());
       vi.stubEnv('NEXT_PUBLIC_APP_URL','https://www.estiloygrena.com');
-      for (const value of ['prod','live','Production','production ','sandbox','']) {
+      for (const value of ['prod','live','Production','sandbox','']) {
         vi.stubEnv('MERCADO_PAGO_MODE',value);
         expect(paymentConfig()).toBeNull();
         expect(paymentAvailable()).toBe(false);
@@ -60,10 +60,23 @@ describe('Consent and templates', () => {
       vi.stubEnv('NEXT_PUBLIC_APP_URL','https://example.org');
       expect(paymentAvailable()).toBe(false);
       vi.stubEnv('NEXT_PUBLIC_APP_URL','https://www.estiloygrena.com');
-      for (const key of ['CRON_SECRET','MERCADO_PAGO_CHECKOUT','MERCADO_PAGO_ACCESS_TOKEN','MERCADO_PAGO_WEBHOOK_SECRET','MERCADO_PAGO_MERCHANT_ID']) {
+      vi.stubEnv('CRON_SECRET', '');
+      vi.stubEnv('MERCADO_PAGO_MODE', ' production\n');
+      vi.stubEnv('MERCADO_PAGO_CHECKOUT', 'pro_orders\r\n');
+      vi.stubEnv('MERCADO_PAGO_ACCESS_TOKEN', '  isolated-synthetic-test-token ');
+      vi.stubEnv('MERCADO_PAGO_MERCHANT_ID', ' 10101 ');
+      vi.stubEnv('MERCADO_PAGO_WEBHOOK_SECRET', secret + '\n');
+      expect(paymentConfig()).toMatchObject({ mode: 'production', token: 'isolated-synthetic-test-token', merchantId: '10101', secret });
+      expect(paymentBlocker()).toBeNull();
+      expect(orderConfig()).toBeNull();
+      expect(paymentAvailable()).toBe(true);
+      for (const key of ['MERCADO_PAGO_CHECKOUT','MERCADO_PAGO_ACCESS_TOKEN','MERCADO_PAGO_WEBHOOK_SECRET','MERCADO_PAGO_MERCHANT_ID']) {
         const value = process.env[key];
         vi.stubEnv(key, '');
+        expect(paymentBlocker()).toContain(key);
+        expect(paymentBlocker()).not.toContain(secret);
         expect(paymentAvailable()).toBe(false);
+        if (key === 'MERCADO_PAGO_CHECKOUT') expect(paymentConfig()).not.toBeNull();
         vi.stubEnv(key, value);
       }
     } finally { vi.unstubAllEnvs(); }
